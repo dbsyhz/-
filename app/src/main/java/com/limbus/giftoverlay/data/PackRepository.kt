@@ -65,6 +65,8 @@ class PackRepository(private val context: Context) {
     private var config: PackConfig = PackConfig()
     private val iconCache = mutableMapOf<String, Bitmap?>()
     private val packImageCache = mutableMapOf<String, Bitmap?>()
+    private val failedPackRemote = mutableSetOf<String>()
+    private val failedGiftRemote = mutableSetOf<String>()
     private data class IconFeature(val spatial: FloatArray, val hist: FloatArray)
     private var iconVectorCache: List<Pair<GiftData, IconFeature>>? = null
 
@@ -103,6 +105,8 @@ class PackRepository(private val context: Context) {
     fun reload(): PackConfig {
         iconCache.clear()
         packImageCache.clear()
+        failedPackRemote.clear()
+        failedGiftRemote.clear()
         iconVectorCache = null
         val raw = runCatching { jsonFile.readText(Charsets.UTF_8) }.getOrDefault("")
         config = runCatching { gson.fromJson(raw, PackConfig::class.java) }
@@ -394,6 +398,56 @@ class PackRepository(private val context: Context) {
         packImageCache[pack.packId] = bmp
         return bmp
     }
+
+    /**
+     * 로컬 캐시에 없으면 GitHub 저장소(dbsyhz/Geodeonbar)에서 즉시 받아 로컬에 캐싱한 뒤 반환합니다. (IO 스레드 전용)
+     */
+    fun loadGiftIconRemoteOrCache(gift: GiftData): Bitmap? {
+        loadGiftIcon(gift)?.let { return it }
+        val rel = gift.icon.orEmpty().ifBlank { "icons/${safeFileName(gift.name)}.png" }
+        if (failedGiftRemote.contains(rel)) return null
+
+        val fileName = File(rel).name
+        val localFile = File(dataDir, rel)
+        val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
+        for (base in listOf(GITHUB_RAW_BASE_MAIN, GITHUB_RAW_BASE_MASTER)) {
+            if (downloadBinary("$base/icons/$encodedName", localFile)) {
+                iconCache.remove(gift.icon)
+                return loadGiftIcon(gift)
+            }
+        }
+        failedGiftRemote.add(rel)
+        return null
+    }
+
+    /**
+     * 팩 커버 이미지를 로컬 캐시에서 찾고, 없으면 GitHub 저장소에서 직접 다운로드해 캐싱한 뒤 반환합니다. (IO 스레드 전용)
+     */
+    fun loadPackImageRemoteOrCache(pack: PackData): Bitmap? {
+        loadPackImage(pack)?.let { return it }
+        if (failedPackRemote.contains(pack.packId)) return null
+
+        val baseName = safeFileName(pack.packName)
+        val candidateNames = buildList {
+            val custom = pack.packImage.orEmpty()
+            if (custom.isNotBlank()) add(File(custom).name)
+            add("$baseName.png")
+            add("$baseName.webp")
+            add("$baseName.jpg")
+        }.distinct()
+
+        for (fileName in candidateNames) {
+            val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
+            val localFile = File(packIconsDir, fileName)
+            if (downloadBinary("$GITHUB_RAW_BASE_MAIN/pack_icons/$encodedName", localFile)) {
+                packImageCache.remove(pack.packId)
+                return loadPackImage(pack)
+            }
+        }
+        failedPackRemote.add(pack.packId)
+        return null
+    }
+
 
     private fun decodeSampledFile(file: File, reqW: Int, reqH: Int): Bitmap? {
         return runCatching {

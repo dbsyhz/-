@@ -281,7 +281,7 @@ class RouteWizardActivity : AppCompatActivity() {
 
         // 비동기로 팩 커버 이미지 로드 (있으면 폴백 대신 표시)
         uiScope.launch {
-            val bmp = withContext(Dispatchers.IO) { packRepository.loadPackImage(pack) }
+            val bmp = withContext(Dispatchers.IO) { packRepository.loadPackImageRemoteOrCache(pack) }
             if (gen == renderGeneration && bmp != null) {
                 packImageView.setImageBitmap(bmp)
                 packImageView.visibility = View.VISIBLE
@@ -446,37 +446,52 @@ class RouteWizardActivity : AppCompatActivity() {
                 }
             }
 
-            val bmp = packRepository.loadGiftIcon(gift)
-            if (bmp != null) {
-                val iv = ImageView(this).apply {
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT
-                    ).apply {
-                        val inset = dp(2)
-                        setMargins(inset, inset, inset, inset)
-                    }
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    setImageBitmap(bmp)
-                    if (isBlue) {
-                        setColorFilter(Color.parseColor("#882563EB"), PorterDuff.Mode.SRC_ATOP)
-                    } else {
-                        clearColorFilter()
-                    }
+            val tv = TextView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                gravity = Gravity.CENTER
+                text = gift.name.take(3)
+                textSize = 10f
+                setTextColor(if (isBlue) Color.WHITE else Color.parseColor("#F0E6D2"))
+            }
+            val iv = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                ).apply {
+                    val inset = dp(2)
+                    setMargins(inset, inset, inset, inset)
                 }
-                cell.addView(iv)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                if (isBlue) {
+                    setColorFilter(Color.parseColor("#882563EB"), PorterDuff.Mode.SRC_ATOP)
+                } else {
+                    clearColorFilter()
+                }
+                visibility = View.GONE
+            }
+            cell.addView(tv)
+            cell.addView(iv)
+
+            val cachedBmp = packRepository.loadGiftIcon(gift)
+            if (cachedBmp != null) {
+                iv.setImageBitmap(cachedBmp)
+                iv.visibility = View.VISIBLE
+                tv.visibility = View.GONE
             } else {
-                val tv = TextView(this).apply {
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT
-                    )
-                    gravity = Gravity.CENTER
-                    text = gift.name.take(3)
-                    textSize = 10f
-                    setTextColor(if (isBlue) Color.WHITE else Color.parseColor("#F0E6D2"))
+                val currentPackIdAtLaunch = selectedPackId
+                uiScope.launch {
+                    val remoteBmp = withContext(Dispatchers.IO) {
+                        packRepository.loadGiftIconRemoteOrCache(gift)
+                    }
+                    if (remoteBmp != null && selectedPackId == currentPackIdAtLaunch) {
+                        iv.setImageBitmap(remoteBmp)
+                        iv.visibility = View.VISIBLE
+                        tv.visibility = View.GONE
+                    }
                 }
-                cell.addView(tv)
             }
 
             container.addView(cell)
