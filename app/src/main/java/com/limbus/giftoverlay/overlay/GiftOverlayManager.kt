@@ -83,12 +83,13 @@ class GiftOverlayManager(
 
     fun showPackSelectRoute(preset: RoutePreset?, currentFloor: Int?) {
         hide()
-        if (currentFloor != null && currentFloor >= 5) {
+        if (currentFloor == null || currentFloor !in 1..4) {
             hidePackSelectRoute()
             return
         }
-        val earlyFloors = preset?.floors?.filter { it.floor in 1..4 }?.sortedBy { it.floor }.orEmpty()
-        if (earlyFloors.isEmpty()) {
+        val currentPlan = preset?.floors?.firstOrNull { it.floor == currentFloor }
+        val packName = repository.getPackById(currentPlan?.packId)?.packName
+        if (packName.isNullOrBlank()) {
             hidePackSelectRoute()
             return
         }
@@ -109,19 +110,15 @@ class GiftOverlayManager(
         }
         panel.removeAllViews()
 
-        for (fp in earlyFloors) {
-            val packName = repository.getPackById(fp.packId)?.packName ?: continue
-            val isCurrent = currentFloor != null && fp.floor == currentFloor
-            val tv = TextView(context).apply {
-                text = "${fp.floor}F $packName"
-                textSize = 12.2f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(if (isCurrent) Color.parseColor("#FFD97D") else Color.parseColor("#F4E7CF"))
-                setPadding(2, 2, 2, 2)
-                maxLines = 1
-            }
-            panel.addView(tv)
+        val tv = TextView(context).apply {
+            text = packName
+            textSize = 12.2f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFD97D"))
+            setPadding(2, 2, 2, 2)
+            maxLines = 1
         }
+        panel.addView(tv)
 
         if (panel.childCount == 0) {
             hidePackSelectRoute()

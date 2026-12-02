@@ -118,27 +118,27 @@ class ScreenAnalyzer(private val repository: PackRepository) {
             }
         }
 
-        // 4) 테마팩 선택 화면 우선 체크 ('N층 테마팩 선택' / '테마팩 관측') -> 1층 팩 선택 전에는 에깊 오버레이 미표시
+        // 4) 테마팩 선택 화면 우선 체크 ('N층 테마팩 선택') -> 반드시 층수(1~15층)가 함께 인식될 때만 활성화
         val packHeaderText = recognizeRect(frame, rois.packSelectHeader)
-        if (packHeaderText.contains("테마팩") || (packHeaderText.contains("관측") && packHeaderText.contains("선택"))) {
-            val floor = floorRegex.find(packHeaderText)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..15 }
+        val packSelectFloor = floorRegex.find(packHeaderText)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..15 }
+        if (packSelectFloor != null && (packHeaderText.contains("테마팩") || packHeaderText.contains("선택"))) {
             return DetectionResult(
-                detectedFloor = floor,
+                detectedFloor = packSelectFloor,
                 isPackSelectVisible = true,
-                debugSummary = "테마팩 선택 화면"
+                debugSummary = "${packSelectFloor}층 테마팩 선택 화면"
             )
         }
 
         // 5) 던전 맵/상점 좌측 상단 체크 ('N층 탐사 중' + '테마팩 이름')
         val mapText = recognizeRect(frame, rois.mapFloorPack, boostContrast = true)
-        if (mapText.contains("탐사")) {
-            val floor = floorRegex.find(mapText)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..15 }
-            val pack = repository.matchPackFromOcr(mapText)
+        val parsedFloor = floorRegex.find(mapText)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..15 }
+        val parsedPack = repository.matchPackFromOcr(mapText)
+        if (mapText.contains("탐사") || (parsedFloor != null && parsedPack != null)) {
             return DetectionResult(
-                detectedFloor = floor,
-                detectedPackId = pack?.packId,
+                detectedFloor = parsedFloor,
+                detectedPackId = parsedPack?.packId,
                 isDungeonMapVisible = true,
-                debugSummary = "${floor ?: "?"}층 · ${pack?.packName ?: "고유에깊 없음"}"
+                debugSummary = "${parsedFloor ?: "?"}층 · ${parsedPack?.packName ?: "고유에깊 없음"}"
             )
         }
         if (mapText.contains("상점") || mapText.contains("쉼터") || mapText.contains("합성")) {

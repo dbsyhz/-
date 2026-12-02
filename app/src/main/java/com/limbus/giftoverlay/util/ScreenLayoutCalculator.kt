@@ -148,9 +148,9 @@ object ScreenLayoutCalculator {
         val leftAnchor = safeLeft.toFloat()
         val mapFloorPack = clampRect(
             0f,
-            h * 0.02f,
+            h * 0.10f,
             leftAnchor + h * 0.65f,
-            h * 0.46f
+            h * 0.36f
         )
 
         // 2) 기프트 획득 팝업 헤더 ('E.G.O 기프트를 획득했습니다.') - 중앙 기준

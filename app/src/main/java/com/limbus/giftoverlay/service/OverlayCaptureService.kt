@@ -154,6 +154,7 @@ class OverlayCaptureService : Service() {
                 }
                 val alpha = intent.getFloatExtra(EXTRA_ALPHA, 1.0f)
                 overlayManager.setAlpha(alpha)
+                overlayManager.hideAll()
                 if (resultCode == Activity.RESULT_OK && data != null) {
                     startProjection(resultCode, data)
                 } else {
@@ -175,9 +176,11 @@ class OverlayCaptureService : Service() {
             ACTION_RELOAD_DATA -> {
                 repository.reload()
                 activePreset = routeRepository.getSelectedPreset()
-                val pack = repository.getPackById(runState.currentPackId)
-                val targets = routeRepository.getTargetGiftIdsForPack(activePreset, pack?.packId, runState.currentFloor)
-                overlayManager.showOrUpdate(pack, runState.acquiredGiftIds, targets)
+                if (overlayManager.isVisible() && (runState.currentFloor != null || runState.currentPackId != null)) {
+                    val pack = repository.getPackById(runState.currentPackId)
+                    val targets = routeRepository.getTargetGiftIdsForPack(activePreset, pack?.packId, runState.currentFloor)
+                    overlayManager.showOrUpdate(pack, runState.acquiredGiftIds, targets)
+                }
             }
 
             ACTION_PREVIEW -> {
@@ -326,6 +329,14 @@ class OverlayCaptureService : Service() {
         try {
             val metrics = ScreenLayoutCalculator.getSafeMetrics(this)
             val sameOrientation = (bitmap.width >= bitmap.height) == (metrics.widthPx >= metrics.heightPx)
+            if (!sameOrientation) {
+                // 세로(메인)에서 시작 후 가로(게임)로 전환됐는데 onConfigurationChanged가 누락된 경우 즉시 가상 디스플레이 리사이즈
+                createOrResizeVirtualDisplay()
+                withContext(Dispatchers.Main) {
+                    overlayManager.refreshLayoutForOrientationChange()
+                }
+                return
+            }
             val scaleX = if (sameOrientation) {
                 bitmap.width.toFloat() / metrics.widthPx.coerceAtLeast(1)
             } else {
@@ -379,6 +390,13 @@ class OverlayCaptureService : Service() {
             }
 
             val pack = repository.getPackById(runState.currentPackId)
+            if (pack != null && pack.gifts.isNotEmpty()) {
+                for (g in pack.gifts) {
+                    if (repository.loadGiftIcon(g) == null) {
+                        repository.loadGiftIconRemoteOrCache(g)
+                    }
+                }
+            }
             val targetGiftIds = routeRepository.getTargetGiftIdsForPack(activePreset, pack?.packId, runState.currentFloor)
 
             val hasEnteredFloor = runState.currentFloor != null || runState.currentPackId != null
@@ -393,7 +411,7 @@ class OverlayCaptureService : Service() {
                         )
                     }
                 }
-            } else if (nonMapFrameCount >= 2) {
+            } else if (!hasEnteredFloor || nonMapFrameCount >= 2) {
                 withContext(Dispatchers.Main) {
                     overlayManager.hideAll()
                 }

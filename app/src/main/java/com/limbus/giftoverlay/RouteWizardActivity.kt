@@ -35,10 +35,13 @@ class RouteWizardActivity : AppCompatActivity() {
         const val EXTRA_SLOT_INDEX = "slot_index"
         const val EXTRA_ROUTE_NAME = "route_name"
         const val EXTRA_MAX_FLOOR = "max_floor"
-        private const val GRID_COLUMNS = 4
+        private const val MIN_GRID_COLUMNS = 4
+        private const val TARGET_CARD_WIDTH_DP = 64
         private const val PACK_CARD_ASPECT_RATIO = 1.32f
-        private const val STEP_LATE_POOL = 5 // 5~15층 통합 선택 단계
-        private const val MAX_LATE_PACKS = 11
+        private const val STEP_MID_POOL = 5      // 5~10층 (최대 6개, 챕터 구분 O)
+        private const val STEP_EXTREME_POOL = 6  // 11~15층 (최대 5개, 챕터 구분 X)
+        private const val MAX_MID_PACKS = 6
+        private const val MAX_EXTREME_PACKS = 5
 
         private val CHAPTER_ORDER = listOf(
             "1장 관련 팩",
@@ -57,6 +60,7 @@ class RouteWizardActivity : AppCompatActivity() {
             "8.5장 관련 팩",
             "9장 관련 팩",
             "9.5장 관련 팩",
+            "10장 관련 팩",
             "발푸르기스의 밤",
             "거울굴절철도",
             "기타"
@@ -128,10 +132,11 @@ class RouteWizardActivity : AppCompatActivity() {
             "교본" to "9장 관련 팩",
             "검과 작품" to "9장 관련 팩",
             "끊어지지 않는" to "9장 관련 팩",
-            "오픈런" to "9장 관련 팩",
-            "번잡한 색채" to "9장 관련 팩",
-            "보존의 신념" to "9장 관련 팩",
-            "탐식의 재림" to "9장 관련 팩",
+            // 10장
+            "오픈런" to "10장 관련 팩",
+            "번잡한 색채" to "10장 관련 팩",
+            "보존의 신념" to "10장 관련 팩",
+            "탐식의 재림" to "10장 관련 팩",
             // 9.5장
             "타래 엮기" to "9.5장 관련 팩",
             "경험기억" to "9.5장 관련 팩",
@@ -167,13 +172,16 @@ class RouteWizardActivity : AppCompatActivity() {
 
     private class PortraitCardFrame(
         context: Context,
-        private val heightRatio: Float
+        private val heightRatio: Float,
+        private val widthScale: Float = 1.0f
     ) : FrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            val h = (w * heightRatio).toInt().coerceAtLeast(1)
-            val exactH = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
-            super.onMeasure(widthMeasureSpec, exactH)
+            val availW = MeasureSpec.getSize(widthMeasureSpec)
+            val scaledW = (availW * widthScale).toInt().coerceAtLeast(1)
+            val scaledH = (scaledW * heightRatio).toInt().coerceAtLeast(1)
+            val exactW = MeasureSpec.makeMeasureSpec(scaledW, MeasureSpec.EXACTLY)
+            val exactH = MeasureSpec.makeMeasureSpec(scaledH, MeasureSpec.EXACTLY)
+            super.onMeasure(exactW, exactH)
         }
     }
 
@@ -185,17 +193,21 @@ class RouteWizardActivity : AppCompatActivity() {
     private var slotIndex: Int = 0
     private var routeName: String = ""
     private var maxFloor: Int = 15
-    private var currentStep: Int = 1 // 1..4 = 개별 층, 5 = 5~15층 최대 11개 일괄 선택
+    private var currentStep: Int = 1 // 1..4 = 개별 층, 5 = 5~10층(6개), 6 = 11~15층(5개)
     private var renderGeneration: Int = 0
 
-    // 1~4층 개별 선택 저장
+    // 1~4층 개별 선택
     private val earlyPlans = mutableMapOf<Int, FloorPlan>()
     private var selectedEarlyPackId: String? = null
     private val selectedEarlyGiftIds = linkedSetOf<String>()
 
-    // 5~15층 최대 11개 일괄 선택 저장: packId -> 선택된 목표 에고기프트 ID 집합
-    private val lateSelections = linkedMapOf<String, MutableSet<String>>()
-    private var focusedLatePackId: String? = null
+    // 5~10층 최대 6개 일괄 선택
+    private val midSelections = linkedMapOf<String, MutableSet<String>>()
+    private var focusedMidPackId: String? = null
+
+    // 11~15층 최대 5개 일괄 선택
+    private val extremeSelections = linkedMapOf<String, MutableSet<String>>()
+    private var focusedExtremePackId: String? = null
 
     private val currentPackCards = mutableListOf<PackCardRefs>()
 
@@ -213,11 +225,13 @@ class RouteWizardActivity : AppCompatActivity() {
 
         val existing = routeRepository.getSlot(slotIndex)
         for (fp in existing.floors.sortedBy { it.floor }) {
-            if (fp.floor in 1..4) {
-                earlyPlans[fp.floor] = fp
-            } else if (fp.floor in 5..15 && lateSelections.size < MAX_LATE_PACKS) {
-                if (fp.packId.isNotBlank() && !lateSelections.containsKey(fp.packId)) {
-                    lateSelections[fp.packId] = fp.giftIds.toMutableSet()
+            when (fp.floor) {
+                in 1..4 -> earlyPlans[fp.floor] = fp
+                in 5..10 -> if (midSelections.size < MAX_MID_PACKS && fp.packId.isNotBlank() && !midSelections.containsKey(fp.packId)) {
+                    midSelections[fp.packId] = fp.giftIds.toMutableSet()
+                }
+                in 11..15 -> if (extremeSelections.size < MAX_EXTREME_PACKS && fp.packId.isNotBlank() && !extremeSelections.containsKey(fp.packId)) {
+                    extremeSelections[fp.packId] = fp.giftIds.toMutableSet()
                 }
             }
         }
@@ -248,15 +262,22 @@ class RouteWizardActivity : AppCompatActivity() {
         }
 
         binding.btnWizardSkip.setOnClickListener {
-            if (currentStep in 1..4) {
-                earlyPlans.remove(currentStep)
-                loadStep(currentStep + 1)
+            when (currentStep) {
+                in 1..4 -> {
+                    earlyPlans.remove(currentStep)
+                    loadStep(currentStep + 1)
+                }
+                STEP_MID_POOL -> {
+                    midSelections.clear()
+                    focusedMidPackId = null
+                    loadStep(STEP_EXTREME_POOL)
+                }
             }
         }
 
         binding.btnWizardNext.setOnClickListener {
             saveCurrentStep()
-            if (currentStep < STEP_LATE_POOL) {
+            if (currentStep < STEP_EXTREME_POOL) {
                 loadStep(currentStep + 1)
             } else {
                 saveFinalPresetAndFinish()
@@ -273,42 +294,51 @@ class RouteWizardActivity : AppCompatActivity() {
                     packId = pid,
                     giftIds = selectedEarlyGiftIds.toList()
                 )
-                // 이전 층에서 새로 선택한 팩이 이후 층(또는 5~15층 풀)에 중복되어 있으면 자동 제거
                 for (laterFloor in (currentStep + 1)..4) {
                     if (earlyPlans[laterFloor]?.packId == pid) {
                         earlyPlans.remove(laterFloor)
                     }
                 }
-                lateSelections.remove(pid)
-                if (focusedLatePackId == pid) {
-                    focusedLatePackId = lateSelections.keys.lastOrNull()
-                }
+                midSelections.remove(pid)
+                if (focusedMidPackId == pid) focusedMidPackId = midSelections.keys.lastOrNull()
+                extremeSelections.remove(pid)
+                if (focusedExtremePackId == pid) focusedExtremePackId = extremeSelections.keys.lastOrNull()
             } else {
                 earlyPlans.remove(currentStep)
+            }
+        } else if (currentStep == STEP_MID_POOL) {
+            for (pid in midSelections.keys) {
+                extremeSelections.remove(pid)
+                if (focusedExtremePackId == pid) focusedExtremePackId = extremeSelections.keys.lastOrNull()
             }
         }
     }
 
     private fun saveFinalPresetAndFinish() {
-        val earlyUsedIds = earlyPlans.values.map { it.packId }.toSet()
+        val usedIds = mutableSetOf<String>()
         val finalPlans = mutableListOf<FloorPlan>()
 
         for (fl in 1..4) {
-            earlyPlans[fl]?.let { finalPlans.add(it) }
+            earlyPlans[fl]?.let {
+                finalPlans.add(it)
+                usedIds.add(it.packId)
+            }
         }
 
-        var nextFloor = 5
-        for ((packId, giftIds) in lateSelections) {
-            if (nextFloor > 15) break
-            if (packId in earlyUsedIds) continue
-            finalPlans.add(
-                FloorPlan(
-                    floor = nextFloor,
-                    packId = packId,
-                    giftIds = giftIds.toList()
-                )
-            )
-            nextFloor++
+        var midFloor = 5
+        for ((packId, giftIds) in midSelections) {
+            if (midFloor > 10) break
+            if (!usedIds.add(packId)) continue
+            finalPlans.add(FloorPlan(floor = midFloor, packId = packId, giftIds = giftIds.toList()))
+            midFloor++
+        }
+
+        var extremeFloor = 11
+        for ((packId, giftIds) in extremeSelections) {
+            if (extremeFloor > 15) break
+            if (!usedIds.add(packId)) continue
+            finalPlans.add(FloorPlan(floor = extremeFloor, packId = packId, giftIds = giftIds.toList()))
+            extremeFloor++
         }
 
         routeRepository.saveSlot(
@@ -325,10 +355,10 @@ class RouteWizardActivity : AppCompatActivity() {
     }
 
     private fun updateStepHeader() {
-        if (currentStep in 1..4) {
-            binding.tvWizardFloor.text = "${currentStep}층 / ${maxFloor}층"
-        } else {
-            binding.tvWizardFloor.text = "5~15층 (${lateSelections.size} / $MAX_LATE_PACKS)"
+        binding.tvWizardFloor.text = when (currentStep) {
+            in 1..4 -> "${currentStep}층 / ${maxFloor}층"
+            STEP_MID_POOL -> "5~10층 (${midSelections.size} / $MAX_MID_PACKS)"
+            else -> "11~15층 (${extremeSelections.size} / $MAX_EXTREME_PACKS)"
         }
     }
 
@@ -336,26 +366,34 @@ class RouteWizardActivity : AppCompatActivity() {
         currentStep = step
         updateStepHeader()
 
-        if (currentStep in 1..4) {
-            val saved = earlyPlans[currentStep]
-            selectedEarlyPackId = saved?.packId
-            selectedEarlyGiftIds.clear()
-            if (saved != null) {
-                selectedEarlyGiftIds.addAll(saved.giftIds)
+        when (currentStep) {
+            in 1..4 -> {
+                val saved = earlyPlans[currentStep]
+                selectedEarlyPackId = saved?.packId
+                selectedEarlyGiftIds.clear()
+                if (saved != null) selectedEarlyGiftIds.addAll(saved.giftIds)
             }
-        } else {
-            val earlyUsedIds = earlyPlans.values.map { it.packId }.toSet()
-            earlyUsedIds.forEach { lateSelections.remove(it) }
-            if (focusedLatePackId == null || !lateSelections.containsKey(focusedLatePackId)) {
-                focusedLatePackId = lateSelections.keys.lastOrNull()
+            STEP_MID_POOL -> {
+                val earlyUsed = earlyPlans.values.map { it.packId }.toSet()
+                earlyUsed.forEach { midSelections.remove(it) }
+                if (focusedMidPackId == null || !midSelections.containsKey(focusedMidPackId)) {
+                    focusedMidPackId = midSelections.keys.lastOrNull()
+                }
+            }
+            STEP_EXTREME_POOL -> {
+                val prevUsed = earlyPlans.values.map { it.packId }.toSet() + midSelections.keys
+                prevUsed.forEach { extremeSelections.remove(it) }
+                if (focusedExtremePackId == null || !extremeSelections.containsKey(focusedExtremePackId)) {
+                    focusedExtremePackId = extremeSelections.keys.lastOrNull()
+                }
             }
         }
 
         val isFirst = currentStep == 1
-        val isLatePool = currentStep == STEP_LATE_POOL
+        val isLast = currentStep == STEP_EXTREME_POOL
         binding.btnWizardPrev.visibility = if (isFirst) View.GONE else View.VISIBLE
-        binding.btnWizardSkip.visibility = if (isLatePool) View.GONE else View.VISIBLE
-        binding.btnWizardNext.text = if (isLatePool) "완료" else "다음 층"
+        binding.btnWizardSkip.visibility = if (isLast) View.GONE else View.VISIBLE
+        binding.btnWizardNext.text = if (isLast) "완료" else "다음 층"
 
         renderPackGrid()
         renderGiftIcons()
@@ -364,17 +402,69 @@ class RouteWizardActivity : AppCompatActivity() {
 
     private fun getAvailablePacksForCurrentStep(): List<PackData> {
         val all = packRepository.getAllPacks()
-        return if (currentStep in 1..4) {
-            val excludedIds = (1 until currentStep).mapNotNull { earlyPlans[it]?.packId }.toSet()
-            all.filter { it.floors.contains(currentStep) && it.packId !in excludedIds }
-        } else {
-            val excludedIds = (1..4).mapNotNull { earlyPlans[it]?.packId }.toSet()
-            all.filter { pack -> pack.floors.any { it in 5..15 } && pack.packId !in excludedIds }
+        return when (currentStep) {
+            in 1..4 -> {
+                val excluded = (1 until currentStep).mapNotNull { earlyPlans[it]?.packId }.toSet()
+                all.filter { it.floors.contains(currentStep) && it.packId !in excluded }
+            }
+            STEP_MID_POOL -> {
+                val excluded = (1..4).mapNotNull { earlyPlans[it]?.packId }.toSet()
+                all.filter { pack -> pack.floors.any { it in 5..10 } && pack.packId !in excluded }
+            }
+            else -> {
+                val excluded = (1..4).mapNotNull { earlyPlans[it]?.packId }.toSet() + midSelections.keys
+                all.filter { pack -> pack.floors.any { it in 11..15 } && pack.packId !in excluded }
+            }
         }
+    }
+
+    private fun computeGridColumns(gapPx: Int): Int {
+        val containerW = binding.layoutPackList.width.takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - dp(56))
+        val targetCellPx = dp(TARGET_CARD_WIDTH_DP)
+        return ((containerW + gapPx) / (targetCellPx + gapPx)).coerceAtLeast(MIN_GRID_COLUMNS)
     }
 
     private fun resolveChapterSection(pack: PackData): String =
         PACK_CHAPTER_MAP[pack.packName] ?: "기타"
+
+    private fun appendPackRows(container: LinearLayout, packs: List<PackData>, gen: Int, gap: Int, cols: Int) {
+        var idx = 0
+        while (idx < packs.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = gap
+                }
+            }
+
+            for (col in 0 until cols) {
+                val packIndex = idx + col
+                if (packIndex < packs.size) {
+                    val pack = packs[packIndex]
+                    val card = createPackCard(pack, gen)
+                    val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (col < cols - 1) marginEnd = gap
+                    }
+                    card.layoutParams = lp
+                    row.addView(card)
+                } else {
+                    val spacer = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (col < cols - 1) marginEnd = gap
+                        }
+                    }
+                    row.addView(spacer)
+                }
+            }
+
+            container.addView(row)
+            idx += cols
+        }
+    }
 
     private fun renderPackGrid() {
         renderGeneration++
@@ -384,15 +474,22 @@ class RouteWizardActivity : AppCompatActivity() {
         currentPackCards.clear()
 
         val floorPacks = getAvailablePacksForCurrentStep()
+        val gap = dp(5)
+        val cols = computeGridColumns(gap)
+
+        // 11~15층(익스트림)은 챕터 구분 없이 한 번에 전체 표시
+        if (currentStep == STEP_EXTREME_POOL) {
+            appendPackRows(container, floorPacks, gen, gap, cols)
+            return
+        }
+
         val grouped = floorPacks.groupBy { resolveChapterSection(it) }
-        val gap = dp(6)
         var renderedSections = 0
 
         for (sectionTitle in CHAPTER_ORDER) {
             val sectionPacks = grouped[sectionTitle].orEmpty()
             if (sectionPacks.isEmpty()) continue
 
-            // 섹션 제목 + 구분선
             val headerTv = TextView(this).apply {
                 text = sectionTitle
                 textSize = 13f
@@ -419,41 +516,7 @@ class RouteWizardActivity : AppCompatActivity() {
             container.addView(divider)
             renderedSections++
 
-            var idx = 0
-            while (idx < sectionPacks.size) {
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = gap
-                    }
-                }
-
-                for (col in 0 until GRID_COLUMNS) {
-                    val packIndex = idx + col
-                    if (packIndex < sectionPacks.size) {
-                        val pack = sectionPacks[packIndex]
-                        val card = createPackCard(pack, gen)
-                        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            if (col < GRID_COLUMNS - 1) marginEnd = gap
-                        }
-                        card.layoutParams = lp
-                        row.addView(card)
-                    } else {
-                        val spacer = View(this).apply {
-                            layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
-                                if (col < GRID_COLUMNS - 1) marginEnd = gap
-                            }
-                        }
-                        row.addView(spacer)
-                    }
-                }
-
-                container.addView(row)
-                idx += GRID_COLUMNS
-            }
+            appendPackRows(container, sectionPacks, gen, gap, cols)
         }
     }
 
@@ -462,12 +525,13 @@ class RouteWizardActivity : AppCompatActivity() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             clipToOutline = true
             isClickable = true
             isFocusable = true
         }
 
-        val imageFrame = PortraitCardFrame(this, PACK_CARD_ASPECT_RATIO).apply {
+        val imageFrame = PortraitCardFrame(this, PACK_CARD_ASPECT_RATIO, 1.0f).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -504,7 +568,6 @@ class RouteWizardActivity : AppCompatActivity() {
         }
         imageFrame.addView(selectOverlay)
 
-        // 우측 상단 선택/기프트 개수 배지 (5~15층 다중 선택 시 직관적 표시)
         val badgeView = TextView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -538,7 +601,7 @@ class RouteWizardActivity : AppCompatActivity() {
 
         val labelView = TextView(this).apply {
             text = pack.packName
-            textSize = 10f
+            textSize = 9.5f
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
@@ -573,35 +636,64 @@ class RouteWizardActivity : AppCompatActivity() {
     }
 
     private fun onPackCardClicked(pack: PackData) {
-        if (currentStep in 1..4) {
-            if (selectedEarlyPackId == pack.packId) {
-                selectedEarlyPackId = null
-                selectedEarlyGiftIds.clear()
-            } else {
-                selectedEarlyPackId = pack.packId
-                selectedEarlyGiftIds.clear()
-            }
-        } else {
-            val alreadySelected = lateSelections.containsKey(pack.packId)
-            if (!alreadySelected) {
-                if (lateSelections.size >= MAX_LATE_PACKS) {
-                    Toast.makeText(this, "5~15층 팩은 최대 ${MAX_LATE_PACKS}개까지 선택할 수 있습니다.", Toast.LENGTH_SHORT).show()
-                    return
+        when (currentStep) {
+            in 1..4 -> {
+                if (selectedEarlyPackId == pack.packId) {
+                    selectedEarlyPackId = null
+                    selectedEarlyGiftIds.clear()
+                } else {
+                    selectedEarlyPackId = pack.packId
+                    selectedEarlyGiftIds.clear()
                 }
-                lateSelections[pack.packId] = linkedSetOf()
-                focusedLatePackId = pack.packId
-            } else if (focusedLatePackId != pack.packId && pack.gifts.isNotEmpty()) {
-                // 이미 선택된 다른 팩을 누르면 해당 팩의 에고기프트를 하단에 띄워 편집
-                focusedLatePackId = pack.packId
-            } else {
-                // 현재 포커스된 팩을 한 번 더 누르면 선택 해제
-                lateSelections.remove(pack.packId)
-                focusedLatePackId = lateSelections.keys.lastOrNull()
             }
-            updateStepHeader()
+            STEP_MID_POOL -> {
+                handleMultiPoolClick(
+                    pack = pack,
+                    poolMap = midSelections,
+                    maxCount = MAX_MID_PACKS,
+                    label = "5~10층",
+                    getFocused = { focusedMidPackId },
+                    setFocused = { focusedMidPackId = it }
+                )
+            }
+            else -> {
+                handleMultiPoolClick(
+                    pack = pack,
+                    poolMap = extremeSelections,
+                    maxCount = MAX_EXTREME_PACKS,
+                    label = "11~15층",
+                    getFocused = { focusedExtremePackId },
+                    setFocused = { focusedExtremePackId = it }
+                )
+            }
         }
         refreshPackSelectionVisuals()
         renderGiftIcons()
+    }
+
+    private fun handleMultiPoolClick(
+        pack: PackData,
+        poolMap: LinkedHashMap<String, MutableSet<String>>,
+        maxCount: Int,
+        label: String,
+        getFocused: () -> String?,
+        setFocused: (String?) -> Unit
+    ) {
+        val alreadySelected = poolMap.containsKey(pack.packId)
+        if (!alreadySelected) {
+            if (poolMap.size >= maxCount) {
+                Toast.makeText(this, "$label 팩은 최대 ${maxCount}개까지 선택할 수 있습니다.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            poolMap[pack.packId] = linkedSetOf()
+            setFocused(pack.packId)
+        } else if (getFocused() != pack.packId && pack.gifts.isNotEmpty()) {
+            setFocused(pack.packId)
+        } else {
+            poolMap.remove(pack.packId)
+            setFocused(poolMap.keys.lastOrNull())
+        }
+        updateStepHeader()
     }
 
     private fun buildPackFallbackArt(pack: PackData): View {
@@ -658,22 +750,27 @@ class RouteWizardActivity : AppCompatActivity() {
         val isFocused: Boolean
         val giftCount: Int
 
-        if (currentStep in 1..4) {
-            isSelected = refs.packId == selectedEarlyPackId
-            isFocused = isSelected
-            giftCount = if (isSelected) selectedEarlyGiftIds.size else 0
-        } else {
-            val gifts = lateSelections[refs.packId]
-            isSelected = gifts != null
-            isFocused = isSelected && refs.packId == focusedLatePackId
-            giftCount = gifts?.size ?: 0
+        when (currentStep) {
+            in 1..4 -> {
+                isSelected = refs.packId == selectedEarlyPackId
+                isFocused = isSelected
+                giftCount = if (isSelected) selectedEarlyGiftIds.size else 0
+            }
+            STEP_MID_POOL -> {
+                val gifts = midSelections[refs.packId]
+                isSelected = gifts != null
+                isFocused = isSelected && refs.packId == focusedMidPackId
+                giftCount = gifts?.size ?: 0
+            }
+            else -> {
+                val gifts = extremeSelections[refs.packId]
+                isSelected = gifts != null
+                isFocused = isSelected && refs.packId == focusedExtremePackId
+                giftCount = gifts?.size ?: 0
+            }
         }
 
-        val strokeDp = when {
-            isFocused -> 2
-            isSelected -> 2
-            else -> 1
-        }
+        val strokeDp = if (isSelected) 2 else 1
         val strokeColor = when {
             isFocused -> Color.parseColor("#FFD97D")
             isSelected -> Color.parseColor("#C89B54")
@@ -698,7 +795,7 @@ class RouteWizardActivity : AppCompatActivity() {
         refs.labelView.setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
         refs.selectOverlay.visibility = if (isSelected) View.VISIBLE else View.GONE
 
-        if (isSelected && currentStep == STEP_LATE_POOL) {
+        if (isSelected && currentStep >= STEP_MID_POOL) {
             refs.badgeView.visibility = View.VISIBLE
             refs.badgeView.text = if (giftCount > 0) "✓ $giftCount" else "✓"
         } else {
@@ -706,12 +803,18 @@ class RouteWizardActivity : AppCompatActivity() {
         }
     }
 
+    private fun currentFocusedPackId(): String? = when (currentStep) {
+        in 1..4 -> selectedEarlyPackId
+        STEP_MID_POOL -> focusedMidPackId
+        else -> focusedExtremePackId
+    }
+
     private fun renderGiftIcons() {
-        val activePackId = if (currentStep in 1..4) selectedEarlyPackId else focusedLatePackId
-        val activeGiftSet: MutableSet<String>? = if (currentStep in 1..4) {
-            if (selectedEarlyPackId != null) selectedEarlyGiftIds else null
-        } else {
-            focusedLatePackId?.let { lateSelections[it] }
+        val activePackId = currentFocusedPackId()
+        val activeGiftSet: MutableSet<String>? = when (currentStep) {
+            in 1..4 -> if (selectedEarlyPackId != null) selectedEarlyGiftIds else null
+            STEP_MID_POOL -> focusedMidPackId?.let { midSelections[it] }
+            else -> focusedExtremePackId?.let { extremeSelections[it] }
         }
 
         val pack: PackData? = packRepository.getPackById(activePackId)
@@ -791,8 +894,7 @@ class RouteWizardActivity : AppCompatActivity() {
                     val remoteBmp = withContext(Dispatchers.IO) {
                         packRepository.loadGiftIconRemoteOrCache(gift)
                     }
-                    val currentActive = if (currentStep in 1..4) selectedEarlyPackId else focusedLatePackId
-                    if (remoteBmp != null && currentActive == packIdAtLaunch) {
+                    if (remoteBmp != null && currentFocusedPackId() == packIdAtLaunch) {
                         iv.setImageBitmap(remoteBmp)
                         iv.visibility = View.VISIBLE
                         tv.visibility = View.GONE
