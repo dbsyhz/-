@@ -180,4 +180,11 @@
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
+
+    <com.limbus.giftoverlay.util.TrainIntroView
+        android:id="@+id/trainIntroView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:elevation="20dp"
+        android:visibility="gone" />
 </FrameLayout>

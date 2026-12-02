@@ -17,6 +17,7 @@ import com.limbus.giftoverlay.databinding.ActivityRouteWizardBinding
 import com.limbus.giftoverlay.model.FloorPlan
 import com.limbus.giftoverlay.model.PackData
 import com.limbus.giftoverlay.model.RoutePreset
+import com.limbus.giftoverlay.util.LimbusButtonEffects
 
 class RouteWizardActivity : AppCompatActivity() {
 
@@ -62,6 +63,7 @@ class RouteWizardActivity : AppCompatActivity() {
 
         binding.tvWizardName.text = routeName
         setupButtons()
+        LimbusButtonEffects.applyToAllButtons(binding.root)
         loadFloor(1)
     }
 

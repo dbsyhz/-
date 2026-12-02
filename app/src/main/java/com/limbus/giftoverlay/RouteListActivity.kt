@@ -23,6 +23,7 @@ import com.limbus.giftoverlay.data.PackRepository
 import com.limbus.giftoverlay.data.RoutePresetRepository
 import com.limbus.giftoverlay.databinding.ActivityRouteListBinding
 import com.limbus.giftoverlay.model.RoutePreset
+import com.limbus.giftoverlay.util.LimbusButtonEffects
 
 class RouteListActivity : AppCompatActivity() {
 
@@ -71,6 +72,7 @@ class RouteListActivity : AppCompatActivity() {
         routeRepository = RoutePresetRepository(this)
 
         binding.btnCloseRouteList.setOnClickListener { finish() }
+        LimbusButtonEffects.attachFlameEffect(binding.btnCloseRouteList)
         renderRows()
     }
 
@@ -159,7 +161,7 @@ class RouteListActivity : AppCompatActivity() {
         val container = binding.layoutRouteRows
         container.removeAllViews()
 
-        val circleSize = dp(44)
+        val circleSize = dp(24)
 
         for (slot in store.slots) {
             val isSelected = slot.slotIndex == store.selectedSlotIndex
@@ -253,6 +255,7 @@ class RouteListActivity : AppCompatActivity() {
                 dp(34)
             )
             setOnClickListener { onClick() }
+            LimbusButtonEffects.attachFlameEffect(this)
         }
     }
 
@@ -336,6 +339,8 @@ class RouteListActivity : AppCompatActivity() {
                 startActivity(intent)
             }
         }
+        LimbusButtonEffects.attachFlameEffect(btnCancel)
+        LimbusButtonEffects.attachFlameEffect(btnConfirm)
         btnRow.addView(btnCancel)
         btnRow.addView(btnConfirm)
         box.addView(btnRow)

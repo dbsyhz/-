@@ -23,6 +23,7 @@ import com.limbus.giftoverlay.data.PackRepository
 import com.limbus.giftoverlay.data.RoutePresetRepository
 import com.limbus.giftoverlay.databinding.ActivityMainBinding
 import com.limbus.giftoverlay.service.OverlayCaptureService
+import com.limbus.giftoverlay.util.LimbusButtonEffects
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +33,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private var introPlayed = false
+    }
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var repository: PackRepository
@@ -70,8 +75,14 @@ class MainActivity : AppCompatActivity() {
         repository = PackRepository(this).also { it.ensureDefaultFilesAndLoad() }
         routeRepository = RoutePresetRepository(this)
         setupListeners()
+        LimbusButtonEffects.applyToAllButtons(binding.root)
         updateRouteButtonLabel()
         OverlayCaptureService.showStandbyNotification(this)
+        val isAutoStart = intent?.getBooleanExtra(OverlayCaptureService.EXTRA_AUTO_START, false) == true
+        if (!introPlayed && !isAutoStart) {
+            introPlayed = true
+            binding.trainIntroView.playIntro { }
+        }
         handleAutoStartIntent(intent)
         checkGitHubAutoUpdate()
         checkAppReleaseUpdate()
