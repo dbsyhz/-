@@ -65,8 +65,9 @@
                 android:layout_marginVertical="10dp"
                 android:background="#55C89B54" />
 
-            <!-- 현재 층 테마팩 목록 (한 줄씩 나열) -->
+            <!-- 현재 층 테마팩 격자 목록 -->
             <ScrollView
+                android:id="@+id/scrollPackList"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"

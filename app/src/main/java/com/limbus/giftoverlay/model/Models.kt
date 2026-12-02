@@ -12,7 +12,8 @@ data class PackData(
     @SerializedName("pack_name") val packName: String,
     @SerializedName("aliases") val aliases: List<String> = emptyList(),
     @SerializedName("floors") val floors: List<Int> = emptyList(),
-    @SerializedName("gifts") val gifts: List<GiftData> = emptyList()
+    @SerializedName("gifts") val gifts: List<GiftData> = emptyList(),
+    @SerializedName("pack_image") val packImage: String = ""
 )
 
 data class GiftData(

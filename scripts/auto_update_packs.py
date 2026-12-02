@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 LIMBUSTRACK_URL = "https://limbustrack.com/ko/theme-packs"
 PACKS_JSON_PATH = Path("app/src/main/assets/LimbusOverlay/packs.json")
 ICONS_DIR = Path("app/src/main/assets/LimbusOverlay/icons")
+PACK_ICONS_DIR = Path("app/src/main/assets/LimbusOverlay/pack_icons")
 
 
 def safe_filename(name: str) -> str:
@@ -28,7 +29,7 @@ def stable_id(prefix: str, name: str) -> str:
 
 
 def scrape_limbustrack():
-    """limbustrack.com/ko/theme-packs에서 테마팩과 전용 기프트(이름+아이콘 URL)를 수집합니다."""
+    """limbustrack.com/ko/theme-packs에서 테마팩(커버 이미지 포함)과 전용 기프트(이름+아이콘 URL)를 수집합니다."""
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -36,7 +37,6 @@ def scrape_limbustrack():
         page.goto(LIMBUSTRACK_URL, wait_until="networkidle", timeout=60000)
         time.sleep(2)
 
-        # 지연 로딩 이미지 표시를 위해 스크롤
         total_h = page.evaluate("() => document.body.scrollHeight") or 12000
         for y in range(0, total_h + 1000, 900):
             page.evaluate(f"window.scrollTo(0, {y})")
@@ -61,12 +61,27 @@ def scrape_limbustrack():
 
                     const gifts = [];
                     const seenGift = new Set();
+                    let packImageUrl = '';
+                    let bestCoverArea = 0;
+
                     const imgs = card.querySelectorAll('img');
                     for (const img of imgs) {
                         const src = img.currentSrc || img.src || img.getAttribute('data-src') || '';
                         if (!src || src.startsWith('data:')) continue;
                         const alt = (img.getAttribute('alt') || img.getAttribute('title') || '').trim();
-                        if (!alt || alt === packName || alt.length < 2 || alt.length > 40) continue;
+                        const rect = img.getBoundingClientRect();
+                        const area = (rect.width || 0) * (rect.height || 0);
+
+                        // 팩 커버 이미지 후보 판별 (alt가 팩 이름과 같거나, 세로형/큰 배너 이미지)
+                        if (alt === packName || (!alt && area > bestCoverArea && rect.height >= rect.width * 0.9)) {
+                            if (area >= bestCoverArea) {
+                                bestCoverArea = area;
+                                packImageUrl = src;
+                            }
+                            continue;
+                        }
+
+                        if (!alt || alt.length < 2 || alt.length > 40) continue;
                         if (/로고|배너|아이콘|층|난이도|노말|하드|익스트림/i.test(alt)) continue;
                         if (seenGift.has(alt)) continue;
                         seenGift.add(alt);
@@ -75,17 +90,28 @@ def scrape_limbustrack():
 
                     if (gifts.length > 0 || floors.length > 0) {
                         seenPack.add(packName);
-                        packs.append ? null : packs.push({ pack_name: packName, floors, gifts });
+                        packs.push({ pack_name: packName, floors, gifts, pack_image_url: packImageUrl });
                     }
                 }
                 return packs;
             }"""
         )
 
-        # 누락 아이콘 다운로드에 사용할 세션 유지
         icon_bytes = {}
+        pack_image_bytes = {}
         existing_icons = {f.name for f in ICONS_DIR.glob("*.png")} if ICONS_DIR.exists() else set()
+        existing_pack_icons = {f.name for f in PACK_ICONS_DIR.glob("*.png")} if PACK_ICONS_DIR.exists() else set()
+
         for pack in scraped:
+            p_fname = f"{safe_filename(pack['pack_name'])}.png"
+            if pack.get("pack_image_url") and p_fname not in existing_pack_icons and p_fname not in pack_image_bytes:
+                try:
+                    resp = context.request.get(pack["pack_image_url"], timeout=15000)
+                    if resp.ok:
+                        pack_image_bytes[p_fname] = resp.body()
+                except Exception:
+                    pass
+
             for g in pack.get("gifts", []):
                 fname = f"{safe_filename(g['name'])}.png"
                 if fname not in existing_icons and g.get("icon_url") and fname not in icon_bytes:
@@ -97,7 +123,7 @@ def scrape_limbustrack():
                         pass
 
         browser.close()
-        return scraped, icon_bytes
+        return scraped, icon_bytes, pack_image_bytes
 
 
 def main():
@@ -106,17 +132,19 @@ def main():
         sys.exit(1)
 
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
+    PACK_ICONS_DIR.mkdir(parents=True, exist_ok=True)
     data = json.loads(PACKS_JSON_PATH.read_text(encoding="utf-8"))
     existing_packs = data.get("packs", [])
     pack_by_norm = {norm(p["pack_name"]): p for p in existing_packs}
 
-    scraped_packs, icon_bytes = scrape_limbustrack()
+    scraped_packs, icon_bytes, pack_image_bytes = scrape_limbustrack()
     print(f"Scraped {len(scraped_packs)} packs from limbustrack.com")
 
     changed = False
     added_packs = 0
     added_gifts = 0
     added_icons = 0
+    added_pack_icons = 0
 
     for sp in scraped_packs:
         p_name = sp["pack_name"].strip()
@@ -131,6 +159,7 @@ def main():
                 "aliases": [],
                 "floors": sp.get("floors") or [1, 2, 3, 4, 5],
                 "gifts": [],
+                "pack_image": f"pack_icons/{safe_filename(p_name)}.png",
             }
             for g in sp.get("gifts", []):
                 g_name = g["name"].strip()
@@ -150,6 +179,9 @@ def main():
             changed = True
         else:
             target_pack = pack_by_norm[p_norm]
+            if not target_pack.get("pack_image") and sp.get("pack_image_url"):
+                target_pack["pack_image"] = f"pack_icons/{safe_filename(target_pack['pack_name'])}.png"
+                changed = True
             existing_gift_norms = {norm(g["name"]) for g in target_pack.get("gifts", [])}
             for g in sp.get("gifts", []):
                 g_name = g["name"].strip()
@@ -180,10 +212,26 @@ def main():
         except Exception as e:
             print(f"Failed saving icon {fname}: {e}")
 
+    for fname, raw in pack_image_bytes.items():
+        out_path = PACK_ICONS_DIR / fname
+        if out_path.exists():
+            continue
+        try:
+            img = Image.open(io.BytesIO(raw)).convert("RGBA")
+            img.thumbnail((240, 340), Image.Resampling.LANCZOS)
+            img.save(out_path, format="PNG", optimize=True)
+            added_pack_icons += 1
+            changed = True
+        except Exception as e:
+            print(f"Failed saving pack icon {fname}: {e}")
+
     if changed:
-        data["version"] = int(data.get("version", 3)) + 1
+        data["version"] = int(data.get("version", 4)) + 1
         PACKS_JSON_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"Updated packs.json to v{data['version']} (+{added_packs} packs, +{added_gifts} gifts, +{added_icons} icons)")
+        print(
+            f"Updated packs.json to v{data['version']} "
+            f"(+{added_packs} packs, +{added_gifts} gifts, +{added_icons} icons, +{added_pack_icons} pack_icons)"
+        )
     else:
         print("No new packs, gifts, or icons found. Everything is up to date.")
 

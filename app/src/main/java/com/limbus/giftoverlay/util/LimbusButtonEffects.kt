@@ -29,10 +29,13 @@ object LimbusButtonEffects {
 
     @SuppressLint("ClickableViewAccessibility")
     fun attachFlameEffect(button: MaterialButton) {
-        // 터치 리플 자체도 따뜻한 불꽃 주황빛으로 통일
         button.rippleColor = ColorStateList.valueOf(Color.parseColor("#66FF6A1A"))
-
         val radiusPx = button.cornerRadius.toFloat().coerceAtLeast(8f)
+        attachFlameEffectToView(button, radiusPx)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun attachFlameEffectToView(view: View, cornerRadiusPx: Float = 12f) {
         val flameGlow = GradientDrawable(
             GradientDrawable.Orientation.BOTTOM_TOP,
             intArrayOf(
@@ -41,21 +44,21 @@ object LimbusButtonEffects {
                 Color.parseColor("#00FFD54F")
             )
         ).apply {
-            cornerRadius = radiusPx
+            cornerRadius = cornerRadiusPx
             alpha = 0
         }
-        button.foreground = flameGlow
+        view.foreground = flameGlow
 
         var flareAnimator: ValueAnimator? = null
 
-        button.setOnTouchListener { v, event ->
+        view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     flareAnimator?.cancel()
                     v.animate().cancel()
                     v.animate()
-                        .scaleX(0.93f)
-                        .scaleY(0.93f)
+                        .scaleX(0.94f)
+                        .scaleY(0.94f)
                         .setDuration(75L)
                         .setInterpolator(DecelerateInterpolator())
                         .start()
@@ -68,13 +71,12 @@ object LimbusButtonEffects {
                         .scaleX(1f)
                         .scaleY(1f)
                         .setDuration(260L)
-                        .setInterpolator(OvershootInterpolator(2.6f))
+                        .setInterpolator(OvershootInterpolator(2.4f))
                         .start()
 
-                    // 클릭 시 살짝 불타올랐다가 자연스럽게 사그라드는 엠버 플레어
                     flareAnimator?.cancel()
-                    flareAnimator = ValueAnimator.ofInt(190, 235, 0).apply {
-                        duration = 320L
+                    flareAnimator = ValueAnimator.ofInt(185, 230, 0).apply {
+                        duration = 300L
                         addUpdateListener { anim ->
                             flameGlow.alpha = anim.animatedValue as Int
                             v.invalidate()
@@ -95,7 +97,7 @@ object LimbusButtonEffects {
                     v.invalidate()
                 }
             }
-            false // 기존 OnClickListener가 정상 실행되도록 false 반환
+            false
         }
     }
 }

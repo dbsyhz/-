@@ -64,6 +64,7 @@ class PackRepository(private val context: Context) {
     private val gson = Gson()
     private var config: PackConfig = PackConfig()
     private val iconCache = mutableMapOf<String, Bitmap?>()
+    private val packImageCache = mutableMapOf<String, Bitmap?>()
     private data class IconFeature(val spatial: FloatArray, val hist: FloatArray)
     private var iconVectorCache: List<Pair<GiftData, IconFeature>>? = null
 
@@ -73,12 +74,16 @@ class PackRepository(private val context: Context) {
     val iconsDir: File
         get() = File(dataDir, "icons")
 
+    val packIconsDir: File
+        get() = File(dataDir, "pack_icons")
+
     val jsonFile: File
         get() = File(dataDir, "packs.json")
 
     fun ensureDefaultFilesAndLoad(): PackConfig {
         if (!dataDir.exists()) dataDir.mkdirs()
         if (!iconsDir.exists()) iconsDir.mkdirs()
+        if (!packIconsDir.exists()) packIconsDir.mkdirs()
 
         val assetRaw = runCatching {
             context.assets.open("LimbusOverlay/packs.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -97,6 +102,7 @@ class PackRepository(private val context: Context) {
 
     fun reload(): PackConfig {
         iconCache.clear()
+        packImageCache.clear()
         iconVectorCache = null
         val raw = runCatching { jsonFile.readText(Charsets.UTF_8) }.getOrDefault("")
         config = runCatching { gson.fromJson(raw, PackConfig::class.java) }
@@ -129,6 +135,7 @@ class PackRepository(private val context: Context) {
 
         // 누락된 기프트 아이콘만 선택적으로 다운로드
         if (!iconsDir.exists()) iconsDir.mkdirs()
+        if (!packIconsDir.exists()) packIconsDir.mkdirs()
         var downloadedIcons = 0
         val bundledIcons = runCatching {
             context.assets.list("LimbusOverlay/icons")?.toSet().orEmpty()
@@ -147,6 +154,28 @@ class PackRepository(private val context: Context) {
                 if (downloadBinary(iconUrl, localFile)) {
                     downloadedIcons++
                 }
+            }
+        }
+
+
+        // 누락된 테마팩 커버 이미지도 선택적으로 다운로드 (저장소에 아직 폴더가 없으면 3회 연속 실패 시 빠르게 중단)
+        val bundledPackIcons = runCatching {
+            context.assets.list("LimbusOverlay/pack_icons")?.toSet().orEmpty()
+        }.getOrDefault(emptySet())
+        var consecutivePackMiss = 0
+        for (pack in remoteConfig.packs) {
+            if (consecutivePackMiss >= 3) break
+            val rel = pack.packImage.ifBlank { "pack_icons/${safeFileName(pack.packName)}.png" }
+            val fileName = File(rel).name
+            val localFile = File(dataDir, rel)
+            if (localFile.exists() || bundledPackIcons.contains(fileName)) continue
+            val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
+            val packUrl = "$baseUrl/pack_icons/$encodedName"
+            if (downloadBinary(packUrl, localFile)) {
+                downloadedIcons++
+                consecutivePackMiss = 0
+            } else {
+                consecutivePackMiss++
             }
         }
 
@@ -336,6 +365,69 @@ class PackRepository(private val context: Context) {
         iconCache[gift.icon] = bmp
         return bmp
     }
+
+    fun safeFileName(name: String): String =
+        name.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+
+    fun loadPackImage(pack: PackData): Bitmap? {
+        if (packImageCache.containsKey(pack.packId)) return packImageCache[pack.packId]
+
+        val baseName = safeFileName(pack.packName)
+        val candidates = buildList {
+            if (pack.packImage.isNotBlank()) add(pack.packImage)
+            add("pack_icons/$baseName.png")
+            add("pack_icons/$baseName.webp")
+            add("pack_icons/$baseName.jpg")
+        }.distinct()
+
+        var bmp: Bitmap? = null
+        for (rel in candidates) {
+            val file = File(dataDir, rel)
+            if (file.exists()) {
+                bmp = decodeSampledFile(file, 320, 440)
+                if (bmp != null) break
+            }
+            bmp = decodeSampledAsset("LimbusOverlay/$rel", 320, 440)
+            if (bmp != null) break
+        }
+        packImageCache[pack.packId] = bmp
+        return bmp
+    }
+
+    private fun decodeSampledFile(file: File, reqW: Int, reqH: Int): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = calcSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH)
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        }.getOrNull()
+    }
+
+    private fun decodeSampledAsset(assetPath: String, reqW: Int, reqH: Int): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, bounds) }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = calcSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH)
+            }
+            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, opts) }
+        }.getOrNull()
+    }
+
+    private fun calcSampleSize(w: Int, h: Int, reqW: Int, reqH: Int): Int {
+        var inSample = 1
+        if (h > reqH || w > reqW) {
+            val halfH = h / 2
+            val halfW = w / 2
+            while ((halfH / inSample) >= reqH && (halfW / inSample) >= reqW) {
+                inSample *= 2
+            }
+        }
+        return inSample
+    }
+
 
     /**
      * OCR 결과 문자열에서 가장 유사한 테마팩을 찾습니다. (띄어쓰기·특수문자·미세 오타 허용)
