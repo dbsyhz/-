@@ -171,7 +171,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkGitHubAutoUpdate() {
         uiScope.launch {
-            val res = withContext(Dispatchers.IO) { repository.syncFromGitHub() }
+            val res = withContext(Dispatchers.IO) { runCatching { repository.syncFromGitHub() }.getOrNull() } ?: return@launch
             if (res.updated) {
                 runCatching {
                     startService(
@@ -191,7 +191,7 @@ class MainActivity : AppCompatActivity() {
 
         uiScope.launch {
             val release = withContext(Dispatchers.IO) {
-                repository.checkLatestRelease(currentVersion)
+                runCatching { repository.checkLatestRelease(currentVersion) }.getOrNull()
             } ?: return@launch
 
             if (isFinishing || isDestroyed) return@launch

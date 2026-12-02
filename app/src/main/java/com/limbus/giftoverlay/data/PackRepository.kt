@@ -144,7 +144,7 @@ class PackRepository(private val context: Context) {
         val seenIcons = mutableSetOf<String>()
         for (pack in remoteConfig.packs) {
             for (gift in pack.gifts) {
-                val rel = gift.icon
+                val rel = gift.icon.orEmpty()
                 if (rel.isBlank() || !seenIcons.add(rel)) continue
                 val fileName = File(rel).name
                 val localFile = File(dataDir, rel)
@@ -165,7 +165,7 @@ class PackRepository(private val context: Context) {
         var consecutivePackMiss = 0
         for (pack in remoteConfig.packs) {
             if (consecutivePackMiss >= 3) break
-            val rel = pack.packImage.ifBlank { "pack_icons/${safeFileName(pack.packName)}.png" }
+            val rel = pack.packImage.orEmpty().ifBlank { "pack_icons/${safeFileName(pack.packName)}.png" }
             val fileName = File(rel).name
             val localFile = File(dataDir, rel)
             if (localFile.exists() || bundledPackIcons.contains(fileName)) continue
@@ -374,7 +374,8 @@ class PackRepository(private val context: Context) {
 
         val baseName = safeFileName(pack.packName)
         val candidates = buildList {
-            if (pack.packImage.isNotBlank()) add(pack.packImage)
+            val customImg = pack.packImage.orEmpty()
+            if (customImg.isNotBlank()) add(customImg)
             add("pack_icons/$baseName.png")
             add("pack_icons/$baseName.webp")
             add("pack_icons/$baseName.jpg")

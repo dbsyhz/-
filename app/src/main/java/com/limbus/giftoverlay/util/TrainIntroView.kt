@@ -27,8 +27,9 @@ import kotlin.random.Random
  */
 class TrainIntroView @JvmOverloads constructor(
     context: Context,
-    attrs: AttributeSet? = null
-) : View(context, attrs) {
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
 
     private data class SmokePuff(
         var x: Float,
@@ -96,7 +97,10 @@ class TrainIntroView @JvmOverloads constructor(
         spawnAccum = 0f
 
         animator?.cancel()
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        post {
+            if (!isAttachedToWindow) return@post
+            lastFrameMs = System.currentTimeMillis()
+            animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1350L
             interpolator = LinearInterpolator()
             addUpdateListener { anim ->
@@ -113,7 +117,8 @@ class TrainIntroView @JvmOverloads constructor(
                     onFinished()
                 }
             })
-            start()
+                start()
+            }
         }
     }
 
