@@ -9,7 +9,9 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.animation.OvershootInterpolator
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -28,6 +30,9 @@ class RouteListActivity : AppCompatActivity() {
     private lateinit var packRepository: PackRepository
     private lateinit var routeRepository: RoutePresetRepository
     private var pendingFileSlotIndex: Int = 0
+    private var currentSelectedSlot: Int = 0
+    private val rowContainers = mutableMapOf<Int, LinearLayout>()
+    private val selectorViews = mutableMapOf<Int, ImageView>()
 
     private val exportFileLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -76,10 +81,85 @@ class RouteListActivity : AppCompatActivity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun makeRowBackground(isSelected: Boolean): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(if (isSelected) Color.parseColor("#CC311717") else Color.parseColor("#CC1B1513"))
+            setStroke(
+                dp(1),
+                if (isSelected) Color.parseColor("#E6C07B") else Color.parseColor("#668C6B3B")
+            )
+            cornerRadius = dp(4).toFloat()
+        }
+
+    private fun selectSlotWithAnimation(newSlotIndex: Int) {
+        val prevSlotIndex = currentSelectedSlot
+        if (prevSlotIndex == newSlotIndex) {
+            // 이미 선택된 슬롯을 다시 누르면 단테 시계 틱톡 반응 애니메이션
+            selectorViews[newSlotIndex]?.let { iv ->
+                iv.animate().cancel()
+                iv.scaleX = 0.88f
+                iv.scaleY = 0.88f
+                iv.rotation = -20f
+                iv.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .rotation(0f)
+                    .setDuration(220L)
+                    .setInterpolator(OvershootInterpolator(2.0f))
+                    .start()
+            }
+            return
+        }
+
+        currentSelectedSlot = newSlotIndex
+        routeRepository.setSelectedSlotIndex(newSlotIndex)
+
+        // 이전 슬롯: 빈 황동 원으로 부드럽게 복귀
+        rowContainers[prevSlotIndex]?.background = makeRowBackground(false)
+        selectorViews[prevSlotIndex]?.let { prevIv ->
+            prevIv.animate().cancel()
+            prevIv.setImageResource(R.drawable.bg_slot_circle_idle)
+            prevIv.scaleX = 0.82f
+            prevIv.scaleY = 0.82f
+            prevIv.rotation = 25f
+            prevIv.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .rotation(0f)
+                .setDuration(200L)
+                .start()
+        }
+
+        // 새 선택 슬롯: 단테 시계 머리로 회전+탄성 팝 애니메이션
+        rowContainers[newSlotIndex]?.background = makeRowBackground(true)
+        selectorViews[newSlotIndex]?.let { newIv ->
+            newIv.animate().cancel()
+            newIv.setImageResource(R.drawable.ic_dante_clock)
+            newIv.scaleX = 0.42f
+            newIv.scaleY = 0.42f
+            newIv.rotation = -60f
+            newIv.alpha = 0.55f
+            newIv.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .rotation(0f)
+                .alpha(1f)
+                .setDuration(300L)
+                .setInterpolator(OvershootInterpolator(2.2f))
+                .start()
+        }
+    }
+
     private fun renderRows() {
         val store = routeRepository.loadStore()
+        currentSelectedSlot = store.selectedSlotIndex
+        rowContainers.clear()
+        selectorViews.clear()
+
         val container = binding.layoutRouteRows
         container.removeAllViews()
+
+        val circleSize = dp(44)
 
         for (slot in store.slots) {
             val isSelected = slot.slotIndex == store.selectedSlotIndex
@@ -94,29 +174,23 @@ class RouteListActivity : AppCompatActivity() {
                 }
                 layoutParams = lp
                 setPadding(dp(10), dp(10), dp(8), dp(10))
-                background = GradientDrawable().apply {
-                    setColor(if (isSelected) Color.parseColor("#CC311717") else Color.parseColor("#CC1B1513"))
-                    setStroke(
-                        dp(1),
-                        if (isSelected) Color.parseColor("#E6C07B") else Color.parseColor("#668C6B3B")
-                    )
-                    cornerRadius = dp(4).toFloat()
-                }
+                background = makeRowBackground(isSelected)
             }
+            rowContainers[slot.slotIndex] = row
 
-            // 좌측: 활성 슬롯 선택 토글
-            val selectBadge = TextView(this).apply {
-                text = if (isSelected) "●" else "○"
-                textSize = 16f
-                setTextColor(if (isSelected) Color.parseColor("#F4DAA2") else Color.parseColor("#8C7352"))
-                gravity = Gravity.CENTER
-                setPadding(dp(4), dp(4), dp(8), dp(4))
+            // 좌측: 44dp 원형 선택 버튼 (선택 시 단테 시계 머리 + 회전/탄성 애니메이션)
+            val selectIcon = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(circleSize, circleSize).apply {
+                    marginEnd = dp(10)
+                }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageResource(if (isSelected) R.drawable.ic_dante_clock else R.drawable.bg_slot_circle_idle)
                 setOnClickListener {
-                    routeRepository.setSelectedSlotIndex(slot.slotIndex)
-                    renderRows()
+                    selectSlotWithAnimation(slot.slotIndex)
                 }
             }
-            row.addView(selectBadge)
+            selectorViews[slot.slotIndex] = selectIcon
+            row.addView(selectIcon)
 
             // 중앙: 행 영역 터치 시 이름 + 5/10/15층 선택 팝업
             val displayName = slot.name.ifBlank { "슬롯 ${slot.slotIndex + 1}" }

@@ -36,7 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var repository: PackRepository
     private lateinit var routeRepository: RoutePresetRepository
-    private var currentAlpha: Float = 0.65f
+    private var currentAlpha: Float = 1.0f
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val notificationPermissionLauncher = registerForActivityResult(

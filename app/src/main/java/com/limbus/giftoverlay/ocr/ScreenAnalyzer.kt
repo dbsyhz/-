@@ -118,9 +118,20 @@ class ScreenAnalyzer(private val repository: PackRepository) {
             }
         }
 
-        // 4) 던전 맵/상점 좌측 상단 체크 ('N층 탐사 중' + '테마팩 이름')
+        // 4) 테마팩 선택 화면 우선 체크 ('N층 테마팩 선택' / '테마팩 관측') -> 1층 팩 선택 전에는 에깊 오버레이 미표시
+        val packHeaderText = recognizeRect(frame, rois.packSelectHeader)
+        if (packHeaderText.contains("테마팩") || (packHeaderText.contains("관측") && packHeaderText.contains("선택"))) {
+            val floor = floorRegex.find(packHeaderText)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..15 }
+            return DetectionResult(
+                detectedFloor = floor,
+                isPackSelectVisible = true,
+                debugSummary = "테마팩 선택 화면"
+            )
+        }
+
+        // 5) 던전 맵/상점 좌측 상단 체크 ('N층 탐사 중' + '테마팩 이름')
         val mapText = recognizeRect(frame, rois.mapFloorPack, boostContrast = true)
-        if (mapText.contains("탐사") || floorRegex.containsMatchIn(mapText)) {
+        if (mapText.contains("탐사")) {
             val floor = floorRegex.find(mapText)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..15 }
             val pack = repository.matchPackFromOcr(mapText)
             return DetectionResult(
@@ -134,17 +145,6 @@ class ScreenAnalyzer(private val repository: PackRepository) {
             return DetectionResult(
                 isShopOrRestVisible = true,
                 debugSummary = "상점/쉼터 화면"
-            )
-        }
-
-        // 5) 테마팩 선택 화면 체크 ('테마팩 선택' / '테마팩 관측')
-        val packHeaderText = recognizeRect(frame, rois.packSelectHeader)
-        if (packHeaderText.contains("테마팩") || (packHeaderText.contains("관측") && packHeaderText.contains("선택"))) {
-            val floor = floorRegex.find(packHeaderText)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..15 }
-            return DetectionResult(
-                detectedFloor = floor,
-                isPackSelectVisible = true,
-                debugSummary = "테마팩 선택 화면"
             )
         }
 

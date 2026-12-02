@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
@@ -31,7 +32,7 @@ class GiftOverlayManager(
     private var routeOverlayView: LinearLayout? = null
     private var routeOverlayParams: WindowManager.LayoutParams? = null
 
-    private var currentAlpha: Float = 0.65f
+    private var currentAlpha: Float = 1.0f
     private var lastPack: PackData? = null
     private var lastAcquiredIds: Set<String> = emptySet()
     private var lastTargetIds: Set<String> = emptySet()
@@ -40,9 +41,9 @@ class GiftOverlayManager(
     fun isVisible(): Boolean = rootView != null
 
     fun setAlpha(alpha: Float) {
-        currentAlpha = alpha.coerceIn(0.25f, 0.95f)
+        currentAlpha = alpha.coerceIn(0.30f, 1.0f)
         rootView?.alpha = currentAlpha
-        routeOverlayView?.alpha = currentAlpha.coerceAtLeast(0.75f)
+        routeOverlayView?.alpha = currentAlpha
     }
 
     fun showOrUpdate(
@@ -89,16 +90,16 @@ class GiftOverlayManager(
 
         val metrics = ScreenLayoutCalculator.getSafeMetrics(context)
         val h = metrics.heightPx.toFloat()
-        val pad = (h * 0.012f).toInt().coerceAtLeast(8)
+        val pad = (h * 0.014f).toInt().coerceAtLeast(9)
 
         val panel = routeOverlayView ?: LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            alpha = currentAlpha.coerceAtLeast(0.78f)
+            alpha = currentAlpha
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#CC161110"))
-                setStroke(2, Color.parseColor("#B88E4A"))
-                cornerRadius = pad * 0.8f
+                setColor(Color.parseColor("#D6161110"))
+                setStroke(2, Color.parseColor("#C89B54"))
+                cornerRadius = pad * 0.7f
             }
         }
         panel.removeAllViews()
@@ -108,9 +109,10 @@ class GiftOverlayManager(
             val isCurrent = currentFloor != null && fp.floor == currentFloor
             val tv = TextView(context).apply {
                 text = "${fp.floor}F $packName"
-                textSize = 11f
-                setTextColor(if (isCurrent) Color.parseColor("#FFD97D") else Color.parseColor("#EDE0C8"))
-                setPadding(0, 2, 0, 2)
+                textSize = 12.2f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(if (isCurrent) Color.parseColor("#FFD97D") else Color.parseColor("#F4E7CF"))
+                setPadding(2, 2, 2, 2)
                 maxLines = 1
             }
             panel.addView(tv)
@@ -128,9 +130,9 @@ class GiftOverlayManager(
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        // 우측 상단 '테마팩 관측' 버튼 바로 옆에 배치
-        val xFromRight = metrics.safeRight + (h * 0.24f).toInt()
-        val yFromTop = (h * 0.04f).toInt()
+        // 좌측 상단 '테마팩 관측' 버튼 바로 오른쪽 빈 공간에 배치
+        val xFromLeft = maxOf(metrics.safeLeft + (h * 0.39f).toInt(), (h * 0.45f).toInt())
+        val yFromTop = (h * 0.036f).toInt()
 
         if (routeOverlayView == null) {
             val params = WindowManager.LayoutParams(
@@ -143,8 +145,8 @@ class GiftOverlayManager(
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                x = xFromRight
+                gravity = Gravity.TOP or Gravity.START
+                x = xFromLeft
                 y = yFromTop
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     layoutInDisplayCutoutMode =
@@ -156,7 +158,7 @@ class GiftOverlayManager(
             routeOverlayParams = params
         } else {
             routeOverlayParams?.let { params ->
-                params.x = xFromRight
+                params.x = xFromLeft
                 params.y = yFromTop
                 runCatching { windowManager.updateViewLayout(panel, params) }
             }

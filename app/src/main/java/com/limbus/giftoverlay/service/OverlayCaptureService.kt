@@ -152,7 +152,7 @@ class OverlayCaptureService : Service() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(EXTRA_RESULT_DATA)
                 }
-                val alpha = intent.getFloatExtra(EXTRA_ALPHA, 0.65f)
+                val alpha = intent.getFloatExtra(EXTRA_ALPHA, 1.0f)
                 overlayManager.setAlpha(alpha)
                 if (resultCode == Activity.RESULT_OK && data != null) {
                     startProjection(resultCode, data)
@@ -162,7 +162,7 @@ class OverlayCaptureService : Service() {
             }
 
             ACTION_SET_ALPHA -> {
-                val alpha = intent.getFloatExtra(EXTRA_ALPHA, 0.65f)
+                val alpha = intent.getFloatExtra(EXTRA_ALPHA, 1.0f)
                 overlayManager.setAlpha(alpha)
             }
 
@@ -348,6 +348,9 @@ class OverlayCaptureService : Service() {
             if (result.isPackSelectVisible) {
                 nonMapFrameCount = 0
                 val displayFloor = result.detectedFloor ?: runState.currentFloor?.let { (it + 1).coerceAtMost(15) }
+                if (displayFloor == 1) {
+                    runState = runState.copy(currentFloor = null, currentPackId = null)
+                }
                 withContext(Dispatchers.Main) {
                     overlayManager.showPackSelectRoute(activePreset, displayFloor)
                 }
@@ -374,7 +377,8 @@ class OverlayCaptureService : Service() {
             val pack = repository.getPackById(runState.currentPackId)
             val targetGiftIds = routeRepository.getTargetGiftIdsForPack(activePreset, pack?.packId, runState.currentFloor)
 
-            if (keepOverlayVisible) {
+            val hasEnteredFloor = runState.currentFloor != null || runState.currentPackId != null
+            if (keepOverlayVisible && hasEnteredFloor) {
                 if (stateChanged || !overlayManager.isVisible()) {
                     withContext(Dispatchers.Main) {
                         overlayManager.showOrUpdate(
