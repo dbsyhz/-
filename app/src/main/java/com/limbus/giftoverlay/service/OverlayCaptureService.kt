@@ -352,7 +352,11 @@ class OverlayCaptureService : Service() {
                     runState = runState.copy(currentFloor = null, currentPackId = null)
                 }
                 withContext(Dispatchers.Main) {
-                    overlayManager.showPackSelectRoute(activePreset, displayFloor)
+                    if (displayFloor != null && displayFloor >= 5) {
+                        overlayManager.hideAll()
+                    } else {
+                        overlayManager.showPackSelectRoute(activePreset, displayFloor)
+                    }
                 }
                 return
             }

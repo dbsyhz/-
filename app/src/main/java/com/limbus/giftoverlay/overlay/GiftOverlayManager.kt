@@ -83,7 +83,12 @@ class GiftOverlayManager(
 
     fun showPackSelectRoute(preset: RoutePreset?, currentFloor: Int?) {
         hide()
-        if (preset == null || preset.floors.isEmpty()) {
+        if (currentFloor != null && currentFloor >= 5) {
+            hidePackSelectRoute()
+            return
+        }
+        val earlyFloors = preset?.floors?.filter { it.floor in 1..4 }?.sortedBy { it.floor }.orEmpty()
+        if (earlyFloors.isEmpty()) {
             hidePackSelectRoute()
             return
         }
@@ -104,7 +109,7 @@ class GiftOverlayManager(
         }
         panel.removeAllViews()
 
-        for (fp in preset.floors.sortedBy { it.floor }) {
+        for (fp in earlyFloors) {
             val packName = repository.getPackById(fp.packId)?.packName ?: continue
             val isCurrent = currentFloor != null && fp.floor == currentFloor
             val tv = TextView(context).apply {
