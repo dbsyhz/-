@@ -4,19 +4,150 @@ import json
 import re
 import sys
 import time
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-LIMBUSTRACK_PACKS_URL = "https://limbustrack.com/ko/theme-packs"
-LIMBUSTRACK_GIFTS_URL = "https://limbustrack.com/ko/ego-gifts"
+WIKI_APIS = [
+    ("wiki.gg", "https://limbuscompany.wiki.gg/api.php"),
+    ("fandom", "https://limbuscompany.fandom.com/api.php"),
+]
 NAMUWIKI_MD8_URL = "https://namu.wiki/w/Limbus%20Company/%EA%B1%B0%EC%9A%B8%20%EB%8D%98%EC%A0%84/%EA%B1%B0%EC%9A%B8%20%EB%8D%98%EC%A0%84%208"
-NAMUWIKI_PACK_GIFTS_URL = "https://namu.wiki/w/Limbus%20Company/%EA%B1%B0%EC%9A%B8%20%EB%8D%98%EC%A0%84/E.G.O%20%EA%B8%B0%ED%94%84%ED%8A%B8/%ED%8A%B9%EC%A0%95%20%ED%85%8C%EB%A7%88%ED%8C%A9%20%EC%A0%84%EC%9A%A9%20%EA%B8%B0%ED%94%84%ED%8A%B8"
-
 PACKS_JSON_PATH = Path("app/src/main/assets/LimbusOverlay/packs.json")
 ICONS_DIR = Path("app/src/main/assets/LimbusOverlay/icons")
 PACK_ICONS_DIR = Path("app/src/main/assets/LimbusOverlay/pack_icons")
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+)
+
+# 한국어 테마팩 이름 -> 영문 위키 파일명 매칭 후보 (File:<Name>_Theme_Pack.png)
+KO_TO_EN_PACKS = {
+    "속하지 못하는": ["The Outcast"],
+    "공장 자동화": ["Automated Factory"],
+    "사랑할 수 없는": ["The Unloving"],
+    "신앙과 침식": ["Faith & Erosion", "Faith and Erosion"],
+    "마주하지 않는": ["The Unconfronting"],
+    "낙화": ["Falling Petals", "Fallen Petals", "Blossoming Petals", "Falling Blossoms"],
+    "변하지 않는": ["The Unchanging"],
+    "기어오는 심연": ["Creeping Abyss", "Crawling Abyss", "The Crawling Abyss"],
+    "악으로 규정되는": ["The Evil Defining"],
+    "저택의 부산물": ["Dregs of the Manor"],
+    "어느 세계": ["A Certain World"],
+    "마음이 어긋나는": ["The Heartbreaking"],
+    "다시 열린 라만차랜드": ["Reopened La Manchaland", "La Manchaland Reopened", "A Reopened La Manchaland"],
+    "끝나지 않는 행렬": ["The Unending Parade", "Endless Parade", "Unending Parade", "A Parade That Never Ends"],
+    "꿈이 끝나는": ["The Dream Ending"],
+    "사대 가문과 욕망": ["Four Great Families", "Four Great Houses", "Desire"],
+    "바라볼 수밖에 없는": ["The Surrendered Witnessing"],
+    "현혹, 방황, 불신": ["Bewilderment, Wandering, Distrust", "Allurement", "Distrust"],
+    "교본": ["Textbook", "Manual", "Primer"],
+    "검과 작품": ["Sword and Artwork", "Blade and Masterpiece", "Sword and Work"],
+    "끊어지지 않는": ["The Unsevering"],
+    "오픈런": ["Open Run"],
+    "번잡한 색채": ["Cluttered Colors", "Bustling Colors", "Riotous Colors"],
+    "보존의 신념": ["Creed of Preservation", "Conviction of Preservation", "Preservation"],
+    "탐식의 재림": ["Advent of Gluttony", "Second Coming of Gluttony"],
+    "헬스치킨": ["Hell's Chicken", "Hells Chicken"],
+    "우.미.다": ["S.E.A.", "S.E.A", "SEA"],
+    "20번구의 기적": ["Miracle in District 20"],
+    "육참골단": ["Yield My Flesh to Claim Their Bones"],
+    "시간살인시간": ["Timekilling Time"],
+    "워프특급 살인사건": ["Murder on the WARP Express"],
+    "자색 정오의 시련": ["The Noon of Violet", "Noon of Violet"],
+    "1호선": ["Line 1"],
+    "2호선": ["Line 2"],
+    "3호선": ["Line 3"],
+    "4호선 - 제 3 구간": ["Line 4 - Section 3", "Line 4 Section 3", "Line 4: Section 3"],
+    "4호선 - 제 4 구간": ["Line 4 - Section 4", "Line 4 Section 4", "Line 4: Section 4"],
+    "20번구의 기적 BokGak": ["Miracle in District 20 BokGak", "Miracle in District 20"],
+    "탄환이 찍은 마침표": ["Full-Stop to Life", "Full-Stop Office", "Full Stop"],
+    "LCB 정기검진": ["LCB Regular Check-up", "LCB Regular Checkup"],
+    "육참골단 BokGak": ["Yield My Flesh to Claim Their Bones BokGak", "Yield My Flesh to Claim Their Bones"],
+    "심야청소": ["Nocturnal Sweeping"],
+    "5호선": ["Line 5"],
+    "증오와 절망": ["Hatred and Despair", "Love and Hate"],
+    "시간살인시간 BokGak": ["Timekilling Time BokGak", "Timekilling Time"],
+    "절차탁춘": ["Spring Cultivation", "Cultivation"],
+    "워프특급 살인사건 BokGak": ["Murder on the WARP Express BokGak", "Murder on the WARP Express"],
+    "호박색 어스름의 시련": ["The Dusk of Amber", "Dusk of Amber"],
+    "LCB 정기검진 BokGak": ["LCB Regular Check-up BokGak", "LCB Regular Check-up"],
+    "타래 엮기": ["Weaving Skeins", "Skein"],
+    "심야청소 BokGak": ["Nocturnal Sweeping BokGak", "Nocturnal Sweeping"],
+    "경험기억": ["Mnestic Experience"],
+    "새벽 뒤 꿰뚫어 오는 쐐기": ["Wedge Piercing Beyond Dawn", "Dawn of", "Wedge"],
+    "해방된 분노": ["Unleashed Wrath", "Liberated Wrath"],
+    "옭아매는 색욕": ["Binding Lust", "Ensnaring Lust"],
+    "멎어버린 나태": ["Stagnant Sloth", "Halted Sloth"],
+    "넘쳐흐른 탐식": ["Overflowing Gluttony", "Brimming Gluttony"],
+    "가라앉은 우울": ["Sunken Gloom", "Submerged Gloom"],
+    "허세짙은 오만": ["Boastful Pride", "Vain Pride", "Pompous Pride"],
+    "독선적인 오만": ["Self-righteous Pride", "Dogmatic Pride", "Arrogant Pride"],
+    "처량한 질투": ["Pathetic Envy", "Pitiful Envy", "Wretched Envy"],
+    "화왕지절": ["Blazing Flame", "Season of Fire", "Flame"],
+    "침잠쇄도": ["Sinking Deluge"],
+    "영겁의 굴레": ["Eternal Shackles", "Cycle of Eternity", "Eternity"],
+    "우.미.다 게.판": ["S.E.A. Crab", "S.E.A."],
+    "코드 퍼플": ["Code Purple"],
+    "무게를 진 자들": ["Those Who Bear the Weight", "Weight"],
+    "1호선 : 광기": ["Line 1: Madness", "Line 1 Madness", "Line 1"],
+    "축복의 카니발": ["Carnival of Blessings", "Blessed Carnival", "Carnival"],
+    "페어리테일": ["Fairytale", "Fairy Tale"],
+    "핏물진 비린내": ["Bloody Stench", "Stench of Blood"],
+    "즉결처형의 시간": ["Time for Summary Execution", "Summary Execution"],
+    "라만차랜드의 주인": ["Master of La Manchaland", "Owner of La Manchaland"],
+    "삽시호": ["Sapsiho"],
+    "한 봄 밤의 꿈 2": ["A Spring Night's Dream 2", "Spring Night's Dream"],
+    "잊혀진 자들": ["The Forgotten"],
+    "카지노 푸어": ["Flat-broke Gamblers", "Flat-Broke Gamblers"],
+    "못과 망치": ["Nagel und Hammer"],
+    "둥지, 공방, 기술": ["Nest, Workshop, Technology", "Nests, Workshops, and Technology"],
+    "흘리는 것들": ["Things Shed", "Sheddings", "What is Shed"],
+    "레이크 월드": ["Lake World"],
+    "베어낼 것": ["To Be Cleaved", "Slash"],
+    "꿰뚫을 것": ["To Be Pierced", "Pierce"],
+    "바스라질 것": ["To Be Crushed", "Blunt"],
+    "가르고 베는 이들": ["Cleavers and Slicers", "Those Who Cleave", "To Be Cleaved"],
+    "꿰고 뚫는 이들": ["Piercers and Impalers", "Those Who Pierce", "To Be Pierced"],
+    "부수고 깨뜨릴 이들": ["Crushers and Breakers", "Those Who Crush", "To Be Crushed"],
+    "감정에 짓눌리는 것": ["Crushed by Emotion", "Overwhelmed by Emotion"],
+    "감정에 홀리는 것": ["Bewitched by Emotion", "Charmed by Emotion"],
+    "감정 앞에 게으른 것": ["Lazy Before Emotion", "Slothful Before Emotion"],
+    "감정에 굶주린 것": ["Starved of Emotion", "Hungry for Emotion"],
+    "감정에 침수된 것": ["Submerged in Emotion", "Drowned in Emotion"],
+    "감정에 복종한 것": ["Subservient to Emotion", "Obedient to Emotion"],
+    "감정으로 평가된 것": ["Judged by Emotion", "Evaluated by Emotion"],
+    "억눌린 분노": ["Repressed Wrath", "Suppressed Wrath"],
+    "빠져드는 색욕": ["Addicting Lust", "Alluring Lust", "Sinking Lust"],
+    "헛도는 나태": ["Idling Sloth", "Spinning Sloth"],
+    "먹어치운 탐식": ["Devouring Gluttony", "Consuming Gluttony"],
+    "전락하는 우울": ["Falling Gloom", "Descending Gloom"],
+    "초라한 질투": ["Shabby Envy", "Meager Envy"],
+    "타오르는 일렁임": ["Burning Shimmer", "Flickering Flame"],
+    "새어나온 적혈": ["Seeping Crimson", "Oozing Blood"],
+    "어지러운 파동": ["Dizzying Tremor", "Dizzying Waves"],
+    "부서뜨리는 외력": ["Shattering Force", "External Force"],
+    "잠겨드는 아림": ["Submerging Ache", "Sinking Ache"],
+    "내쉬어진 한숨": ["Exhaled Sigh"],
+    "차오르는 동력": ["Surging Power", "Rising Power"],
+    "시산혈해": ["Mountain of Corpses", "Sea of Blood"],
+    "이상진역": ["Abnormal Tremor", "Seismic"],
+    "파죽지세": ["Unstoppable Force", "Splitting Bamboo"],
+    "순환호흡": ["Cyclic Breathing", "Circular Breathing"],
+    "벽력섬전": ["Thunderbolt", "Lightning"],
+    "N사 신 구인회": ["New League of Nine", "N Corp. New League"],
+    "개화하는 녹림": ["Blooming Green Forest", "Green Forest"],
+    "3호선 - 종착역": ["Line 3 - Terminus", "Line 3 Terminus", "Line 3"],
+    "끝도 없이 막힌 길": ["Endless Dead End", "Blocked Road"],
+    "혈귀가 되지 못한 자들": ["Those Who Failed to Become Bloodfiends", "Bloodfiend"],
+    "아름다운 목소리": ["Beautiful Voice"],
+    "녹빛 여명의 시련": ["The Dawn of Green", "Dawn of Green"],
+    "어느 도서관의 어떤 책 속으로": ["Into a Certain Book", "Library"],
+}
 
 
 def safe_filename(name: str) -> str:
@@ -24,432 +155,139 @@ def safe_filename(name: str) -> str:
 
 
 def norm(text: str) -> str:
-    return re.sub(r"""[\s·•.,:;'"!?()\[\]\-_]""", "", text or "").lower()
+    return re.sub(r"""[\s·•.,:;'"!?()\[\]\-_&]+""", "", text or "").lower()
 
 
-def stable_id(prefix: str, name: str) -> str:
-    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
-    return f"{prefix}_{digest}"
-
-
-def scroll_full_page(page, step=800, delay=0.12):
-    total_h = page.evaluate("() => document.body.scrollHeight") or 14000
-    for y in range(0, total_h + 1000, step):
-        page.evaluate(f"window.scrollTo(0, {y})")
-        time.sleep(delay)
-    time.sleep(1.2)
-
-
-JS_MATCH_GIFTS_ON_PAGE = r"""(giftSpecs) => {
-    function norm(s) {
-        return (s || '').replace(/[\s·•.,:;'"!?()\[\]\-_]/g, '').toLowerCase();
-    }
-    document.querySelectorAll('details:not([open])').forEach(d => d.setAttribute('open', ''));
-    document.querySelectorAll('.wiki-folding').forEach(el => {
-        el.querySelectorAll('dd, .wiki-folding-content').forEach(c => { c.style.display = 'block'; });
-    });
-
-    const entries = [];
-    for (const sp of giftSpecs) {
-        for (const n of [sp.name, ...(sp.aliases || [])]) {
-            const nn = norm(n);
-            if (nn.length >= 2) entries.push({ nn, name: sp.name });
-        }
-    }
-    entries.sort((a, b) => b.nn.length - a.nn.length);
-
-    function matchGift(text) {
-        const nt = norm(text);
-        if (!nt) return null;
-        for (const e of entries) if (nt === e.nn) return e.name;
-        for (const e of entries) if (nt.includes(e.nn)) return e.name;
-        return null;
-    }
-
-    function getImgUrl(img) {
-        let u = img.getAttribute('data-src') || img.getAttribute('data-original') || img.currentSrc || img.src || '';
-        if (!u || u.startsWith('data:')) return '';
-        if (u.startsWith('//')) u = 'https:' + u;
-        if (u.startsWith('/')) u = window.location.origin + u;
-        return u;
-    }
-
-    const best = {};
-    function record(giftName, url, score) {
-        if (!giftName || !url) return;
-        if (!best[giftName] || score > best[giftName].score) {
-            best[giftName] = { url, score };
-        }
-    }
-
-    // 1) img alt/title 직접 매칭 및 인접 요소 텍스트 매칭
-    for (const img of document.querySelectorAll('img')) {
-        const url = getImgUrl(img);
-        if (!url) continue;
-        const rect = img.getBoundingClientRect();
-        const w = img.naturalWidth || rect.width || 0;
-        const h = img.naturalHeight || rect.height || 0;
-        if (w < 24 || h < 24) continue;
-        // 세로로 아주 긴 팩 커버 이미지는 기프트 아이콘 후보에서 제외
-        if (h > w * 1.25) continue;
-
-        const alt = (img.getAttribute('alt') || img.getAttribute('title') || '').trim();
-        const byAlt = matchGift(alt);
-        if (byAlt) {
-            record(byAlt, url, 150 + Math.min(30, (w * h) / 500));
-            continue;
-        }
-
-        const parent = img.closest('td, li, button, a, figure, [class*="gift"], [class*="item"], [class*="card"]');
-        if (parent) {
-            const pText = (parent.innerText || '').trim();
-            if (pText.length <= 60) {
-                const byParent = matchGift(pText);
-                if (byParent) {
-                    const squareBonus = (Math.abs(w - h) <= Math.max(w, h) * 0.25) ? 40 : 0;
-                    record(byParent, url, 80 + squareBonus + Math.min(20, (w * h) / 600));
-                }
-            }
-        }
-    }
-
-    // 2) 나무위키 표(tr/td): 기프트 이름 셀과 같은 행의 정사각형 아이콘 매칭
-    for (const cell of document.querySelectorAll('td, th')) {
-        const txt = (cell.innerText || '').trim();
-        if (!txt || txt.length > 50) continue;
-        const matched = matchGift(txt);
-        if (!matched) continue;
-        const row = cell.closest('tr');
-        const imgs = [...cell.querySelectorAll('img'), ...(row ? row.querySelectorAll('img') : [])];
-        for (const img of imgs) {
-            const url = getImgUrl(img);
-            if (!url) continue;
-            const rect = img.getBoundingClientRect();
-            const w = img.naturalWidth || rect.width || 0;
-            const h = img.naturalHeight || rect.height || 0;
-            if (w < 28 || h < 28 || h > w * 1.25) continue;
-            const score = 90 + (Math.abs(w - h) <= Math.max(w, h) * 0.2 ? 30 : 0);
-            record(matched, url, score);
-        }
-    }
-
-    const out = {};
-    for (const [k, v] of Object.entries(best)) out[k] = v.url;
-    return out;
-}"""
-
-
-def scrape_all(existing_packs):
-    """GitHub Actions 서버에서 테마팩 커버 이미지와 에고기프트 아이콘을 모두 자동 수집합니다."""
-    pack_specs = [
-        {"name": p["pack_name"], "aliases": p.get("aliases", [])}
-        for p in existing_packs
-        if p.get("pack_name")
-    ]
-    gift_specs = []
-    seen_gift_names = set()
-    for p in existing_packs:
-        for g in p.get("gifts", []):
-            gn = (g.get("name") or "").strip()
-            if gn and gn not in seen_gift_names:
-                seen_gift_names.add(gn)
-                fname = Path(g.get("icon") or f"icons/{safe_filename(gn)}.png").name
-                gift_specs.append({"name": gn, "aliases": g.get("aliases", []), "filename": fname})
-
-    existing_icons = {f.name for f in ICONS_DIR.glob("*.png")} if ICONS_DIR.exists() else set()
-    existing_pack_icons = {f.name for f in PACK_ICONS_DIR.glob("*.png")} if PACK_ICONS_DIR.exists() else set()
-
-    icon_bytes = {}
-    pack_image_bytes = {}
-    scraped = []
-
-    def fetch_missing_gifts_from_current_page(context, page, label):
-        missing = [
-            g for g in gift_specs
-            if g["filename"] not in existing_icons and g["filename"] not in icon_bytes
-        ]
-        if not missing:
-            return
-        matched_map = page.evaluate(JS_MATCH_GIFTS_ON_PAGE, missing)
-        print(f"[{label}] Matched {len(matched_map)} missing gift icons")
-        for g in missing:
-            u = matched_map.get(g["name"])
-            if not u:
-                continue
-            try:
-                resp = context.request.get(u, timeout=15000)
-                if resp.ok:
-                    icon_bytes[g["filename"]] = resp.body()
-            except Exception:
-                pass
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        context = browser.new_context(
-            viewport={"width": 1440, "height": 900},
-            user_agent=(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-            ),
-        )
-        page = context.new_page()
-
-        # 1) LimbusTrack 테마팩 페이지 (팩 정보 + 팩 커버 + 전용 기프트 아이콘)
+def fetch_json(url: str, pw_context=None):
+    # 1차: 빠른 urllib 직접 호출
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            if resp.status == 200:
+                return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        pass
+    # 2차: Playwright Chromium 세션으로 호출 (TLS/헤더 호환)
+    if pw_context is not None:
         try:
-            print(f"[1/4] Visiting {LIMBUSTRACK_PACKS_URL}")
-            page.goto(LIMBUSTRACK_PACKS_URL, wait_until="networkidle", timeout=60000)
-            time.sleep(2.0)
-            scroll_full_page(page)
+            resp = pw_context.request.get(url, timeout=25000)
+            if resp.ok:
+                return resp.json()
+        except Exception:
+            pass
+    return None
 
-            scraped = page.evaluate(
-                r"""(packSpecs) => {
-                    function norm(s) {
-                        return (s || '').replace(/[\s·•.,:;'"!?()\[\]\-_]/g, '').toLowerCase();
-                    }
-                    const knownEntries = [];
-                    for (const sp of packSpecs) {
-                        for (const n of [sp.name, ...(sp.aliases || [])]) {
-                            const nn = norm(n);
-                            if (nn.length >= 2) knownEntries.push({ nn, name: sp.name });
-                        }
-                    }
-                    knownEntries.sort((a, b) => b.nn.length - a.nn.length);
-                    function resolveKnown(text) {
-                        const nt = norm(text);
-                        if (!nt) return null;
-                        for (const e of knownEntries) if (nt === e.nn) return e.name;
-                        for (const e of knownEntries) if (nt.includes(e.nn)) return e.name;
-                        return null;
-                    }
-                    function extractBgUrl(el) {
-                        const bg = window.getComputedStyle(el).backgroundImage || '';
-                        const m = bg.match(/url\(["']?([^"')]+)["']?\)/i);
-                        if (!m) return '';
-                        let u = m[1];
-                        if (!u || u.startsWith('data:')) return '';
-                        if (u.startsWith('/')) u = window.location.origin + u;
-                        return u;
-                    }
 
-                    const packs = [];
-                    const cards = document.querySelectorAll('article, [class*="card"], [class*="pack"], section > div > div');
-                    const seenPack = new Set();
+def fetch_binary(url: str, pw_context=None):
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            if resp.status == 200:
+                return resp.read()
+    except Exception:
+        pass
+    if pw_context is not None:
+        try:
+            resp = pw_context.request.get(url, timeout=25000)
+            if resp.ok:
+                return resp.body()
+        except Exception:
+            pass
+    return None
 
-                    for (const card of cards) {
-                        const heading = card.querySelector('h2, h3, h4, [class*="title"], [class*="name"]');
-                        if (!heading) continue;
-                        const rawName = (heading.innerText || '').trim().split('\n')[0].trim();
-                        if (!rawName || rawName.length < 2 || rawName.length > 40) continue;
-                        const packName = resolveKnown(rawName) || rawName;
-                        if (seenPack.has(packName)) continue;
 
-                        const cardText = card.innerText || '';
-                        const floorMatches = [...cardText.matchAll(/(\d{1,2})\s*층/g)]
-                            .map(m => parseInt(m[1], 10))
-                            .filter(n => n >= 1 && n <= 15);
-                        const floors = [...new Set(floorMatches)].sort((a, b) => a - b);
+def index_wiki_theme_pack_images(label: str, api_base: str, pw_context=None):
+    """MediaWiki API로 *_Theme_Pack.png 파일 목록과 직접 이미지 URL을 모두 인덱싱합니다."""
+    indexed = {}  # normalized_stem -> (original_title, url)
 
-                        const gifts = [];
-                        const seenGift = new Set();
-                        let packImageUrl = '';
-                        let bestScore = -1;
+    # 1) 파일 네임스페이스(6) 검색: "Theme Pack"
+    gsroffset = 0
+    for _ in range(12):
+        params = urllib.parse.urlencode({
+            "action": "query",
+            "format": "json",
+            "generator": "search",
+            "gsrnamespace": "6",
+            "gsrsearch": "Theme Pack",
+            "gsrlimit": "50",
+            "gsroffset": str(gsroffset),
+            "prop": "imageinfo",
+            "iiprop": "url|size",
+        })
+        data = fetch_json(f"{api_base}?{params}", pw_context)
+        if not data:
+            break
+        pages = data.get("query", {}).get("pages", {})
+        for page in pages.values():
+            title = page.get("title", "")
+            infos = page.get("imageinfo") or []
+            if not infos:
+                continue
+            url = infos[0].get("url", "")
+            if not url or not re.search(r"theme[_\s-]*pack", title, re.I):
+                continue
+            # "File:Automated Factory Theme Pack.png" -> "Automated Factory"
+            stem = re.sub(r"^File:", "", title, flags=re.I)
+            stem = re.sub(r"\.(png|webp|jpg|jpeg)$", "", stem, flags=re.I)
+            clean_stem = re.sub(r"[_\s-]*theme[_\s-]*pack.*$", "", stem, flags=re.I).strip()
+            key = norm(clean_stem)
+            if key and key not in indexed:
+                indexed[key] = (title, url)
 
-                        for (const el of [card, ...card.querySelectorAll('div, figure, header, a')]) {
-                            const bgUrl = extractBgUrl(el);
-                            if (!bgUrl) continue;
-                            const rect = el.getBoundingClientRect();
-                            if (rect.width >= 60 && rect.height >= 60) {
-                                const score = (rect.height > rect.width ? 90 : 50) + Math.min(40, (rect.width * rect.height) / 3000);
-                                if (score > bestScore) {
-                                    bestScore = score;
-                                    packImageUrl = bgUrl;
-                                }
-                            }
-                        }
+        cont = data.get("continue", {}).get("gsroffset")
+        if cont is None:
+            break
+        gsroffset = int(cont)
 
-                        for (const img of card.querySelectorAll('img')) {
-                            let src = img.currentSrc || img.src || img.getAttribute('data-src') || '';
-                            if (!src || src.startsWith('data:')) continue;
-                            if (src.startsWith('/')) src = window.location.origin + src;
-                            const alt = (img.getAttribute('alt') || img.getAttribute('title') || '').trim();
-                            const rect = img.getBoundingClientRect();
-                            const w = img.naturalWidth || rect.width || 0;
-                            const h = img.naturalHeight || rect.height || 0;
+    # 2) 대표 테마팩 목록 페이지에 첨부된 이미지도 추가 수집
+    for list_title in ["List of Floor Themes", "List of Theme Packs", "Mirror Dungeon/Theme Packs"]:
+        params = urllib.parse.urlencode({
+            "action": "query",
+            "format": "json",
+            "titles": list_title,
+            "generator": "images",
+            "gimlimit": "500",
+            "prop": "imageinfo",
+            "iiprop": "url|size",
+        })
+        data = fetch_json(f"{api_base}?{params}", pw_context)
+        if not data:
+            continue
+        for page in data.get("query", {}).get("pages", {}).values():
+            title = page.get("title", "")
+            infos = page.get("imageinfo") or []
+            if not infos:
+                continue
+            url = infos[0].get("url", "")
+            if not url or not re.search(r"theme[_\s-]*pack", title, re.I):
+                continue
+            stem = re.sub(r"^File:", "", title, flags=re.I)
+            stem = re.sub(r"\.(png|webp|jpg|jpeg)$", "", stem, flags=re.I)
+            clean_stem = re.sub(r"[_\s-]*theme[_\s-]*pack.*$", "", stem, flags=re.I).strip()
+            key = norm(clean_stem)
+            if key and key not in indexed:
+                indexed[key] = (title, url)
 
-                            const isPackCoverByAlt = alt && (norm(alt) === norm(packName) || norm(alt) === norm(rawName));
-                            const isPackCoverByUrl = /pack|theme|card|banner|cover|floor/i.test(src) && !/gift|ego/i.test(src);
-                            const isPortrait = (w >= 50 && h >= 60 && h > w * 1.08);
+    print(f"[{label}] Indexed {len(indexed)} Theme Pack cover images")
+    return indexed
 
-                            if (isPackCoverByAlt || isPackCoverByUrl || isPortrait) {
-                                const score = (isPackCoverByAlt ? 120 : 0) + (isPortrait ? 85 : 25) + (isPackCoverByUrl ? 40 : 0) + Math.min(40, (w * h) / 2500);
-                                if (score > bestScore) {
-                                    bestScore = score;
-                                    packImageUrl = src;
-                                }
-                                continue;
-                            }
 
-                            if (!alt || alt.length < 2 || alt.length > 40) continue;
-                            if (/로고|배너|아이콘|층|난이도|노말|하드|익스트림/i.test(alt)) continue;
-                            if (seenGift.has(alt)) continue;
-                            seenGift.add(alt);
-                            gifts.push({ name: alt, icon_url: src });
-                        }
-
-                        if (gifts.length > 0 || floors.length > 0 || packImageUrl) {
-                            seenPack.add(packName);
-                            packs.push({ pack_name: packName, floors, gifts, pack_image_url: packImageUrl });
-                        }
-                    }
-                    return packs;
-                }""",
-                pack_specs,
-            )
-
-            print(f"[LimbusTrack Packs] Found {len(scraped)} packs")
-            for pack in scraped:
-                p_fname = f"{safe_filename(pack['pack_name'])}.png"
-                if pack.get("pack_image_url") and p_fname not in existing_pack_icons and p_fname not in pack_image_bytes:
-                    try:
-                        resp = context.request.get(pack["pack_image_url"], timeout=15000)
-                        if resp.ok:
-                            pack_image_bytes[p_fname] = resp.body()
-                    except Exception:
-                        pass
-
-                for g in pack.get("gifts", []):
-                    fname = f"{safe_filename(g['name'])}.png"
-                    if fname not in existing_icons and g.get("icon_url") and fname not in icon_bytes:
-                        try:
-                            resp = context.request.get(g["icon_url"], timeout=15000)
-                            if resp.ok:
-                                icon_bytes[fname] = resp.body()
-                        except Exception:
-                            pass
-
-            # 일반 DOM 기프트 매칭도 추가 수행
-            fetch_missing_gifts_from_current_page(context, page, "LimbusTrack Packs DOM")
-        except Exception as e:
-            print(f"[LimbusTrack Packs] Error: {e}")
-
-        # 2) LimbusTrack 에고기프트 전체 페이지 (누락된 에고기프트 아이콘 추가 수집)
-        missing_gifts_now = [
-            g for g in gift_specs
-            if g["filename"] not in existing_icons and g["filename"] not in icon_bytes
-        ]
-        if missing_gifts_now:
-            try:
-                print(f"[2/4] Visiting {LIMBUSTRACK_GIFTS_URL} for {len(missing_gifts_now)} remaining gifts...")
-                resp = page.goto(LIMBUSTRACK_GIFTS_URL, wait_until="networkidle", timeout=40000)
-                if resp and resp.ok:
-                    time.sleep(1.8)
-                    scroll_full_page(page)
-                    fetch_missing_gifts_from_current_page(context, page, "LimbusTrack Gifts")
-            except Exception as e:
-                print(f"[LimbusTrack Gifts] Skipped ({e})")
-
-        # 3) 나무위키 거울 던전 8 (누락된 팩 커버 이미지 폴백)
-        missing_packs = [
-            sp for sp in pack_specs
-            if f"{safe_filename(sp['name'])}.png" not in existing_pack_icons
-            and f"{safe_filename(sp['name'])}.png" not in pack_image_bytes
-        ]
-        if missing_packs:
-            try:
-                print(f"[3/4] Trying NamuWiki MD8 for {len(missing_packs)} remaining pack covers...")
-                page.goto(NAMUWIKI_MD8_URL, wait_until="domcontentloaded", timeout=25000)
-                time.sleep(2.5)
-                title = (page.title() or "").lower()
-                if "just a moment" in title or "cloudflare" in title:
-                    print("[NamuWiki MD8] Cloudflare challenge detected — skipping safely.")
-                else:
-                    scroll_full_page(page, step=900, delay=0.1)
-                    namu_map = page.evaluate(
-                        r"""(specs) => {
-                            function norm(s) {
-                                return (s || '').replace(/[\s·•.,:;'"!?()\[\]\-_]/g, '').toLowerCase();
-                            }
-                            const entries = [];
-                            for (const sp of specs) {
-                                for (const n of [sp.name, ...(sp.aliases || [])]) {
-                                    const nn = norm(n);
-                                    if (nn.length >= 2) entries.push({ nn, name: sp.name });
-                                }
-                            }
-                            entries.sort((a, b) => b.nn.length - a.nn.length);
-                            function matchPack(t) {
-                                const nt = norm(t);
-                                if (!nt) return null;
-                                for (const e of entries) if (nt === e.nn) return e.name;
-                                for (const e of entries) if (nt.includes(e.nn)) return e.name;
-                                return null;
-                            }
-                            const best = {};
-                            for (const cell of document.querySelectorAll('td, th')) {
-                                const txt = (cell.innerText || '').trim();
-                                if (!txt || txt.length > 80) continue;
-                                const matched = matchPack(txt);
-                                if (!matched) continue;
-                                const row = cell.closest('tr');
-                                const imgs = [...cell.querySelectorAll('img'), ...(row ? row.querySelectorAll('img') : [])];
-                                for (const img of imgs) {
-                                    let u = img.getAttribute('data-src') || img.getAttribute('data-original') || img.currentSrc || img.src || '';
-                                    if (!u || u.startsWith('data:')) continue;
-                                    if (u.startsWith('//')) u = 'https:' + u;
-                                    const alt = (img.getAttribute('alt') || img.getAttribute('title') || '').trim();
-                                    if (/portrait_|보스|죄악/i.test(alt)) continue;
-                                    const rect = img.getBoundingClientRect();
-                                    const w = img.naturalWidth || rect.width || 0;
-                                    const h = img.naturalHeight || rect.height || 0;
-                                    if (w < 40 || h < 50 || h <= w) continue;
-                                    const score = (h / Math.max(1, w)) * 50 + Math.min(40, (w * h) / 2500);
-                                    if (!best[matched] || score > best[matched].score) {
-                                        best[matched] = { url: u, score };
-                                    }
-                                }
-                            }
-                            const out = {};
-                            for (const [k, v] of Object.entries(best)) out[k] = v.url;
-                            return out;
-                        }""",
-                        missing_packs,
-                    )
-                    print(f"[NamuWiki MD8] Matched {len(namu_map)} additional pack covers")
-                    for sp in missing_packs:
-                        u = namu_map.get(sp["name"])
-                        if not u:
-                            continue
-                        p_fname = f"{safe_filename(sp['name'])}.png"
-                        try:
-                            resp = context.request.get(u, timeout=15000)
-                            if resp.ok:
-                                pack_image_bytes[p_fname] = resp.body()
-                        except Exception:
-                            pass
-            except Exception as e:
-                print(f"[NamuWiki MD8] Skipped ({e})")
-
-        # 4) 나무위키 특정 테마팩 전용 기프트 (누락된 에고기프트 아이콘 폴백)
-        missing_gifts_final = [
-            g for g in gift_specs
-            if g["filename"] not in existing_icons and g["filename"] not in icon_bytes
-        ]
-        if missing_gifts_final:
-            try:
-                print(f"[4/4] Trying NamuWiki Pack Gifts for {len(missing_gifts_final)} remaining gift icons...")
-                page.goto(NAMUWIKI_PACK_GIFTS_URL, wait_until="domcontentloaded", timeout=25000)
-                time.sleep(2.5)
-                title = (page.title() or "").lower()
-                if "just a moment" in title or "cloudflare" in title:
-                    print("[NamuWiki Gifts] Cloudflare challenge detected — skipping safely.")
-                else:
-                    scroll_full_page(page, step=900, delay=0.1)
-                    fetch_missing_gifts_from_current_page(context, page, "NamuWiki Gifts")
-            except Exception as e:
-                print(f"[NamuWiki Gifts] Skipped ({e})")
-
-        browser.close()
-    return scraped, icon_bytes, pack_image_bytes
+def match_pack_to_wiki_url(pack_name: str, wiki_index: dict):
+    candidates = KO_TO_EN_PACKS.get(pack_name, [])
+    # 정확 일치 우선
+    for en in candidates:
+        k = norm(en)
+        if k in wiki_index:
+            return wiki_index[k][1]
+    # 부분 포함(긴 키 우선)
+    for en in candidates:
+        k = norm(en)
+        if len(k) < 4:
+            continue
+        for wk, (_, url) in wiki_index.items():
+            if k in wk or wk in k:
+                return url
+    return None
 
 
 def main():
@@ -461,95 +299,59 @@ def main():
     PACK_ICONS_DIR.mkdir(parents=True, exist_ok=True)
     data = json.loads(PACKS_JSON_PATH.read_text(encoding="utf-8"))
     existing_packs = data.get("packs", [])
-    pack_by_norm = {norm(p["pack_name"]): p for p in existing_packs}
 
-    scraped_packs, icon_bytes, pack_image_bytes = scrape_all(existing_packs)
+    existing_pack_icons = {f.name for f in PACK_ICONS_DIR.glob("*.png")}
+    missing_packs = [
+        p for p in existing_packs
+        if f"{safe_filename(p['pack_name'])}.png" not in existing_pack_icons
+    ]
+    print(f"Packs total: {len(existing_packs)} | Missing pack_icons: {len(missing_packs)}")
 
-    changed = False
-    added_packs = 0
-    added_gifts = 0
-    added_icons = 0
     added_pack_icons = 0
+    changed = False
 
-    for sp in scraped_packs:
-        p_name = sp["pack_name"].strip()
-        p_norm = norm(p_name)
-        if not p_norm:
-            continue
+    if missing_packs:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            pw_context = browser.new_context(viewport={"width": 1440, "height": 900}, user_agent=USER_AGENT)
 
-        if p_norm not in pack_by_norm:
-            new_pack = {
-                "pack_id": stable_id("pack", p_name),
-                "pack_name": p_name,
-                "aliases": [],
-                "floors": sp.get("floors") or [1, 2, 3, 4, 5],
-                "gifts": [],
-                "pack_image": f"pack_icons/{safe_filename(p_name)}.png",
-            }
-            for g in sp.get("gifts", []):
-                g_name = g["name"].strip()
-                new_pack["gifts"].append(
-                    {
-                        "id": stable_id("gift", g_name),
-                        "name": g_name,
-                        "aliases": [],
-                        "tier": 2,
-                        "icon": f"icons/{safe_filename(g_name)}.png",
-                    }
-                )
-                added_gifts += 1
-            existing_packs.append(new_pack)
-            pack_by_norm[p_norm] = new_pack
-            added_packs += 1
-            changed = True
-        else:
-            target_pack = pack_by_norm[p_norm]
-            existing_gift_norms = {norm(g["name"]) for g in target_pack.get("gifts", [])}
-            for g in sp.get("gifts", []):
-                g_name = g["name"].strip()
-                if norm(g_name) and norm(g_name) not in existing_gift_norms:
-                    target_pack.setdefault("gifts", []).append(
-                        {
-                            "id": stable_id("gift", g_name),
-                            "name": g_name,
-                            "aliases": [],
-                            "tier": 2,
-                            "icon": f"icons/{safe_filename(g_name)}.png",
-                        }
-                    )
-                    existing_gift_norms.add(norm(g_name))
-                    added_gifts += 1
+            combined_index = {}
+            for label, api_base in WIKI_APIS:
+                idx = index_wiki_theme_pack_images(label, api_base, pw_context)
+                for k, v in idx.items():
+                    if k not in combined_index:
+                        combined_index[k] = v
+
+            print(f"[Combined Wiki Index] Total unique Theme Pack images available: {len(combined_index)}")
+
+            unmatched = []
+            for pack in missing_packs:
+                pname = pack["pack_name"]
+                url = match_pack_to_wiki_url(pname, combined_index)
+                if not url:
+                    unmatched.append(pname)
+                    continue
+                out_path = PACK_ICONS_DIR / f"{safe_filename(pname)}.png"
+                raw = fetch_binary(url, pw_context)
+                if not raw:
+                    print(f"  [FAIL] Download failed for {pname}: {url}")
+                    continue
+                try:
+                    img = Image.open(io.BytesIO(raw)).convert("RGBA")
+                    if img.width < 40 or img.height < 40:
+                        continue
+                    img.thumbnail((240, 360), Image.Resampling.LANCZOS)
+                    img.save(out_path, format="PNG", optimize=True)
+                    added_pack_icons += 1
                     changed = True
+                    print(f"  [OK] {pname} -> {out_path.name}")
+                except Exception as e:
+                    print(f"  [WARN] Save failed for {pname}: {e}")
 
-    for fname, raw in icon_bytes.items():
-        out_path = ICONS_DIR / fname
-        if out_path.exists():
-            continue
-        try:
-            img = Image.open(io.BytesIO(raw)).convert("RGBA")
-            if img.width < 24 or img.height < 24:
-                continue
-            img.thumbnail((128, 128), Image.Resampling.LANCZOS)
-            img.save(out_path, format="PNG", optimize=True)
-            added_icons += 1
-            changed = True
-        except Exception as e:
-            print(f"Failed saving icon {fname}: {e}")
+            if unmatched:
+                print(f"Unmatched packs ({len(unmatched)}): {', '.join(unmatched[:20])}")
 
-    for fname, raw in pack_image_bytes.items():
-        out_path = PACK_ICONS_DIR / fname
-        if out_path.exists():
-            continue
-        try:
-            img = Image.open(io.BytesIO(raw)).convert("RGBA")
-            if img.width < 40 or img.height < 40:
-                continue
-            img.thumbnail((240, 360), Image.Resampling.LANCZOS)
-            img.save(out_path, format="PNG", optimize=True)
-            added_pack_icons += 1
-            changed = True
-        except Exception as e:
-            print(f"Failed saving pack icon {fname}: {e}")
+            browser.close()
 
     saved_pack_files = {f.name for f in PACK_ICONS_DIR.glob("*.png")}
     saved_gift_files = {f.name for f in ICONS_DIR.glob("*.png")}
@@ -565,8 +367,7 @@ def main():
         data["version"] = int(data.get("version", 4)) + 1
         PACKS_JSON_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         print(
-            f"Updated packs.json to v{data['version']} "
-            f"(+{added_packs} packs, +{added_gifts} gifts, +{added_icons} icons, +{added_pack_icons} pack_icons) | "
+            f"Updated packs.json to v{data['version']} (+{added_pack_icons} pack_icons) | "
             f"Total: icons={len(saved_gift_files)}/{total_unique_gifts}, pack_icons={len(saved_pack_files)}/{len(existing_packs)}"
         )
     else:
