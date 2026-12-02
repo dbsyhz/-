@@ -39,6 +39,122 @@ class RouteWizardActivity : AppCompatActivity() {
         private const val PACK_CARD_ASPECT_RATIO = 1.32f
         private const val STEP_LATE_POOL = 5 // 5~15층 통합 선택 단계
         private const val MAX_LATE_PACKS = 11
+
+        private val CHAPTER_ORDER = listOf(
+            "1장 관련 팩",
+            "2장 관련 팩",
+            "3장 관련 팩",
+            "3.5장 관련 팩",
+            "4장 관련 팩",
+            "4.5장 관련 팩",
+            "5장 관련 팩",
+            "5.5장 관련 팩",
+            "6장 관련 팩",
+            "6.5장 관련 팩",
+            "7장 관련 팩",
+            "7.5장 관련 팩",
+            "8장 관련 팩",
+            "8.5장 관련 팩",
+            "9장 관련 팩",
+            "9.5장 관련 팩",
+            "발푸르기스의 밤",
+            "거울굴절철도",
+            "기타"
+        )
+
+        private val PACK_CHAPTER_MAP: Map<String, String> = mapOf(
+            // 1장
+            "속하지 못하는" to "1장 관련 팩",
+            "잊혀진 자들" to "1장 관련 팩",
+            // 2장
+            "공장 자동화" to "2장 관련 팩",
+            "사랑할 수 없는" to "2장 관련 팩",
+            "카지노 푸어" to "2장 관련 팩",
+            // 3장
+            "신앙과 침식" to "3장 관련 팩",
+            "마주하지 않는" to "3장 관련 팩",
+            "못과 망치" to "3장 관련 팩",
+            // 3.5장
+            "헬스치킨" to "3.5장 관련 팩",
+            // 4장
+            "낙화" to "4장 관련 팩",
+            "변하지 않는" to "4장 관련 팩",
+            "둥지, 공방, 기술" to "4장 관련 팩",
+            "흘리는 것들" to "4장 관련 팩",
+            "개화하는 녹림" to "4장 관련 팩",
+            // 4.5장
+            "우.미.다" to "4.5장 관련 팩",
+            "우.미.다 게.판" to "4.5장 관련 팩",
+            // 5장
+            "기어오는 심연" to "5장 관련 팩",
+            "악으로 규정되는" to "5장 관련 팩",
+            "레이크 월드" to "5장 관련 팩",
+            "핏물진 비린내" to "5장 관련 팩",
+            // 5.5장
+            "20번구의 기적" to "5.5장 관련 팩",
+            "20번구의 기적 BokGak" to "5.5장 관련 팩",
+            "육참골단" to "5.5장 관련 팩",
+            "육참골단 BokGak" to "5.5장 관련 팩",
+            // 6장
+            "저택의 부산물" to "6장 관련 팩",
+            "어느 세계" to "6장 관련 팩",
+            "마음이 어긋나는" to "6장 관련 팩",
+            // 6.5장
+            "시간살인시간" to "6.5장 관련 팩",
+            "시간살인시간 BokGak" to "6.5장 관련 팩",
+            "워프특급 살인사건" to "6.5장 관련 팩",
+            "워프특급 살인사건 BokGak" to "6.5장 관련 팩",
+            // 7장
+            "다시 열린 라만차랜드" to "7장 관련 팩",
+            "끝나지 않는 행렬" to "7장 관련 팩",
+            "꿈이 끝나는" to "7장 관련 팩",
+            "축복의 카니발" to "7장 관련 팩",
+            "라만차랜드의 주인" to "7장 관련 팩",
+            "혈귀가 되지 못한 자들" to "7장 관련 팩",
+            // 7.5장
+            "LCB 정기검진" to "7.5장 관련 팩",
+            "LCB 정기검진 BokGak" to "7.5장 관련 팩",
+            "심야청소" to "7.5장 관련 팩",
+            "심야청소 BokGak" to "7.5장 관련 팩",
+            // 8장
+            "사대 가문과 욕망" to "8장 관련 팩",
+            "바라볼 수밖에 없는" to "8장 관련 팩",
+            "현혹, 방황, 불신" to "8장 관련 팩",
+            "삽시호" to "8장 관련 팩",
+            "N사 신 구인회" to "8장 관련 팩",
+            // 8.5장
+            "절차탁춘" to "8.5장 관련 팩",
+            // 9장
+            "교본" to "9장 관련 팩",
+            "검과 작품" to "9장 관련 팩",
+            "끊어지지 않는" to "9장 관련 팩",
+            "오픈런" to "9장 관련 팩",
+            "번잡한 색채" to "9장 관련 팩",
+            "보존의 신념" to "9장 관련 팩",
+            "탐식의 재림" to "9장 관련 팩",
+            // 9.5장
+            "타래 엮기" to "9.5장 관련 팩",
+            "경험기억" to "9.5장 관련 팩",
+            // 발푸르기스의 밤
+            "자색 정오의 시련" to "발푸르기스의 밤",
+            "탄환이 찍은 마침표" to "발푸르기스의 밤",
+            "증오와 절망" to "발푸르기스의 밤",
+            "호박색 어스름의 시련" to "발푸르기스의 밤",
+            "새벽 뒤 꿰뚫어 오는 쐐기" to "발푸르기스의 밤",
+            "녹빛 여명의 시련" to "발푸르기스의 밤",
+            "어느 도서관의 어떤 책 속으로" to "발푸르기스의 밤",
+            "코드 퍼플" to "발푸르기스의 밤",
+            // 거울굴절철도
+            "1호선" to "거울굴절철도",
+            "1호선 : 광기" to "거울굴절철도",
+            "2호선" to "거울굴절철도",
+            "영겁의 굴레" to "거울굴절철도",
+            "3호선" to "거울굴절철도",
+            "3호선 - 종착역" to "거울굴절철도",
+            "4호선 - 제 3 구간" to "거울굴절철도",
+            "4호선 - 제 4 구간" to "거울굴절철도",
+            "5호선" to "거울굴절철도"
+        )
     }
 
     private data class PackCardRefs(
@@ -257,6 +373,9 @@ class RouteWizardActivity : AppCompatActivity() {
         }
     }
 
+    private fun resolveChapterSection(pack: PackData): String =
+        PACK_CHAPTER_MAP[pack.packName] ?: "기타"
+
     private fun renderPackGrid() {
         renderGeneration++
         val gen = renderGeneration
@@ -265,42 +384,76 @@ class RouteWizardActivity : AppCompatActivity() {
         currentPackCards.clear()
 
         val floorPacks = getAvailablePacksForCurrentStep()
+        val grouped = floorPacks.groupBy { resolveChapterSection(it) }
         val gap = dp(6)
+        var renderedSections = 0
 
-        var idx = 0
-        while (idx < floorPacks.size) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+        for (sectionTitle in CHAPTER_ORDER) {
+            val sectionPacks = grouped[sectionTitle].orEmpty()
+            if (sectionPacks.isEmpty()) continue
+
+            // 섹션 제목 + 구분선
+            val headerTv = TextView(this).apply {
+                text = sectionTitle
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#E6C07B"))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = gap
+                    topMargin = if (renderedSections == 0) dp(2) else dp(12)
+                    bottomMargin = dp(4)
                 }
             }
+            val divider = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(1)
+                ).apply {
+                    bottomMargin = dp(8)
+                }
+                setBackgroundColor(Color.parseColor("#55C89B54"))
+            }
+            container.addView(headerTv)
+            container.addView(divider)
+            renderedSections++
 
-            for (col in 0 until GRID_COLUMNS) {
-                val packIndex = idx + col
-                if (packIndex < floorPacks.size) {
-                    val pack = floorPacks[packIndex]
-                    val card = createPackCard(pack, gen)
-                    val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (col < GRID_COLUMNS - 1) marginEnd = gap
+            var idx = 0
+            while (idx < sectionPacks.size) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = gap
                     }
-                    card.layoutParams = lp
-                    row.addView(card)
-                } else {
-                    val spacer = View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                }
+
+                for (col in 0 until GRID_COLUMNS) {
+                    val packIndex = idx + col
+                    if (packIndex < sectionPacks.size) {
+                        val pack = sectionPacks[packIndex]
+                        val card = createPackCard(pack, gen)
+                        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                             if (col < GRID_COLUMNS - 1) marginEnd = gap
                         }
+                        card.layoutParams = lp
+                        row.addView(card)
+                    } else {
+                        val spacer = View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                                if (col < GRID_COLUMNS - 1) marginEnd = gap
+                            }
+                        }
+                        row.addView(spacer)
                     }
-                    row.addView(spacer)
                 }
-            }
 
-            container.addView(row)
-            idx += GRID_COLUMNS
+                container.addView(row)
+                idx += GRID_COLUMNS
+            }
         }
     }
 
