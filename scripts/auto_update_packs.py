@@ -32,26 +32,26 @@ KO_TO_EN_PACKS = {
     "사랑할 수 없는": ["The Unloving"],
     "신앙과 침식": ["Faith & Erosion", "Faith and Erosion"],
     "마주하지 않는": ["The Unconfronting"],
-    "낙화": ["Falling Petals", "Fallen Petals", "Blossoming Petals", "Falling Blossoms"],
+    "낙화": ["Falling Flowers", "Falling Petals", "Fallen Petals", "Wilting Flowers", "Scattered Petals", "Blossoming", "Dongbaek", "Flower"],
     "변하지 않는": ["The Unchanging"],
     "기어오는 심연": ["Creeping Abyss", "Crawling Abyss", "The Crawling Abyss"],
     "악으로 규정되는": ["The Evil Defining"],
     "저택의 부산물": ["Dregs of the Manor"],
     "어느 세계": ["A Certain World"],
     "마음이 어긋나는": ["The Heartbreaking"],
-    "다시 열린 라만차랜드": ["Reopened La Manchaland", "La Manchaland Reopened", "A Reopened La Manchaland"],
-    "끝나지 않는 행렬": ["The Unending Parade", "Endless Parade", "Unending Parade", "A Parade That Never Ends"],
+    "다시 열린 라만차랜드": ["La Manchaland Reopened", "Reopened La Manchaland", "La Mancha Land Reopened", "La Manchaland"],
+    "끝나지 않는 행렬": ["A Never-Ending Parade", "Never-Ending Parade", "Neverending Parade", "The Unending Parade", "Endless Parade", "Unending Parade", "Parade"],
     "꿈이 끝나는": ["The Dream Ending"],
-    "사대 가문과 욕망": ["Four Great Families", "Four Great Houses", "Desire"],
+    "사대 가문과 욕망": ["Four Great Houses", "Four Great Families", "Great Houses", "Hongyuan", "Desire"],
     "바라볼 수밖에 없는": ["The Surrendered Witnessing"],
-    "현혹, 방황, 불신": ["Bewilderment, Wandering, Distrust", "Allurement", "Distrust"],
+    "현혹, 방황, 불신": ["Dazzled, Wandering, Distrust", "Bewilderment, Wandering, Distrust", "Allurement", "Wandering", "Distrust", "Delusion"],
     "교본": ["Textbook", "Manual", "Primer"],
-    "검과 작품": ["Sword and Artwork", "Blade and Masterpiece", "Sword and Work"],
+    "검과 작품": ["Sword and Work", "Blades and Works", "Sword and Artwork", "Blade and Masterpiece", "Masterpiece"],
     "끊어지지 않는": ["The Unsevering"],
-    "오픈런": ["Open Run"],
-    "번잡한 색채": ["Cluttered Colors", "Bustling Colors", "Riotous Colors"],
+    "오픈런": ["Open Run", "Opening Run", "Opening Rush", "Rush"],
+    "번잡한 색채": ["Cluttered Colors", "Bustling Colors", "Riotous Colors", "Noisy Colors", "Colors", "Color"],
     "보존의 신념": ["Creed of Preservation", "Conviction of Preservation", "Preservation"],
-    "탐식의 재림": ["Advent of Gluttony", "Second Coming of Gluttony"],
+    "탐식의 재림": ["Readvent of Gluttony", "Advent of Gluttony", "Second Coming of Gluttony"],
     "헬스치킨": ["Hell's Chicken", "Hells Chicken"],
     "우.미.다": ["S.E.A.", "S.E.A", "SEA"],
     "20번구의 기적": ["Miracle in District 20"],
@@ -76,36 +76,36 @@ KO_TO_EN_PACKS = {
     "워프특급 살인사건 BokGak": ["Murder on the WARP Express BokGak", "Murder on the WARP Express"],
     "호박색 어스름의 시련": ["The Dusk of Amber", "Dusk of Amber"],
     "LCB 정기검진 BokGak": ["LCB Regular Check-up BokGak", "LCB Regular Check-up"],
-    "타래 엮기": ["Weaving Skeins", "Skein"],
+    "타래 엮기": ["Weaving Skeins", "Weaving Threads", "Spinning Threads", "Skein", "Thread"],
     "심야청소 BokGak": ["Nocturnal Sweeping BokGak", "Nocturnal Sweeping"],
     "경험기억": ["Mnestic Experience"],
     "새벽 뒤 꿰뚫어 오는 쐐기": ["Wedge Piercing Beyond Dawn", "Dawn of", "Wedge"],
-    "해방된 분노": ["Unleashed Wrath", "Liberated Wrath"],
-    "옭아매는 색욕": ["Binding Lust", "Ensnaring Lust"],
-    "멎어버린 나태": ["Stagnant Sloth", "Halted Sloth"],
-    "넘쳐흐른 탐식": ["Overflowing Gluttony", "Brimming Gluttony"],
-    "가라앉은 우울": ["Sunken Gloom", "Submerged Gloom"],
+    "해방된 분노": ["Unbound Wrath", "Unleashed Wrath", "Liberated Wrath", "Wrath"],
+    "옭아매는 색욕": ["Shackling Lust", "Fettering Lust", "Snaring Lust", "Binding Lust", "Ensnaring Lust", "Tightening Lust", "Lust"],
+    "멎어버린 나태": ["Stopped Sloth", "Ceased Sloth", "Still Sloth", "Stagnant Sloth", "Halted Sloth", "Sloth"],
+    "넘쳐흐른 탐식": ["Brimming Gluttony", "Spilling Gluttony", "Overflowing Gluttony", "Gluttony"],
+    "가라앉은 우울": ["Sunk Gloom", "Sunken Gloom", "Submerged Gloom", "Drowned Gloom", "Gloom"],
     "허세짙은 오만": ["Boastful Pride", "Vain Pride", "Pompous Pride"],
-    "독선적인 오만": ["Self-righteous Pride", "Dogmatic Pride", "Arrogant Pride"],
+    "독선적인 오만": ["Self-Righteous Pride", "Selfish Pride", "Righteous Pride", "Dogmatic Pride", "Arrogant Pride", "Pride"],
     "처량한 질투": ["Pathetic Envy", "Pitiful Envy", "Wretched Envy"],
     "화왕지절": ["Blazing Flame", "Season of Fire", "Flame"],
     "침잠쇄도": ["Sinking Deluge"],
-    "영겁의 굴레": ["Eternal Shackles", "Cycle of Eternity", "Eternity"],
+    "영겁의 굴레": ["Eternal Cycle", "Shackles of Eternity", "Eternal Shackles", "Cycle of Eternity", "Eternity"],
     "우.미.다 게.판": ["S.E.A. Crab", "S.E.A."],
     "코드 퍼플": ["Code Purple"],
     "무게를 진 자들": ["Those Who Bear the Weight", "Weight"],
     "1호선 : 광기": ["Line 1: Madness", "Line 1 Madness", "Line 1"],
     "축복의 카니발": ["Carnival of Blessings", "Blessed Carnival", "Carnival"],
     "페어리테일": ["Fairytale", "Fairy Tale"],
-    "핏물진 비린내": ["Bloody Stench", "Stench of Blood"],
-    "즉결처형의 시간": ["Time for Summary Execution", "Summary Execution"],
+    "핏물진 비린내": ["Bloodied Stench", "Fishy Stench", "Bloody Stench", "Stench of Blood", "Bloody"],
+    "즉결처형의 시간": ["Time of Summary Execution", "Time for Summary Execution", "Summary Execution", "Execution"],
     "라만차랜드의 주인": ["Master of La Manchaland", "Owner of La Manchaland"],
-    "삽시호": ["Sapsiho"],
+    "삽시호": ["Sapsiho", "Winged Tiger", "Tiger"],
     "한 봄 밤의 꿈 2": ["A Spring Night's Dream 2", "Spring Night's Dream"],
     "잊혀진 자들": ["The Forgotten"],
     "카지노 푸어": ["Flat-broke Gamblers", "Flat-Broke Gamblers"],
     "못과 망치": ["Nagel und Hammer"],
-    "둥지, 공방, 기술": ["Nest, Workshop, Technology", "Nests, Workshops, and Technology"],
+    "둥지, 공방, 기술": ["Nest, Workshop, and Technology", "Nest, Workshop, Technology", "Nests, Workshops, and Technology"],
     "흘리는 것들": ["Things Shed", "Sheddings", "What is Shed"],
     "레이크 월드": ["Lake World"],
     "베어낼 것": ["To Be Cleaved", "Slash"],
@@ -114,13 +114,13 @@ KO_TO_EN_PACKS = {
     "가르고 베는 이들": ["Cleavers and Slicers", "Those Who Cleave", "To Be Cleaved"],
     "꿰고 뚫는 이들": ["Piercers and Impalers", "Those Who Pierce", "To Be Pierced"],
     "부수고 깨뜨릴 이들": ["Crushers and Breakers", "Those Who Crush", "To Be Crushed"],
-    "감정에 짓눌리는 것": ["Crushed by Emotion", "Overwhelmed by Emotion"],
-    "감정에 홀리는 것": ["Bewitched by Emotion", "Charmed by Emotion"],
-    "감정 앞에 게으른 것": ["Lazy Before Emotion", "Slothful Before Emotion"],
-    "감정에 굶주린 것": ["Starved of Emotion", "Hungry for Emotion"],
-    "감정에 침수된 것": ["Submerged in Emotion", "Drowned in Emotion"],
-    "감정에 복종한 것": ["Subservient to Emotion", "Obedient to Emotion"],
-    "감정으로 평가된 것": ["Judged by Emotion", "Evaluated by Emotion"],
+    "감정에 짓눌리는 것": ["Emotional Repression", "Crushed by Emotion", "Overwhelmed by Emotion"],
+    "감정에 홀리는 것": ["Emotional Bewitchment", "Emotional Allurement", "Emotional Entrancement", "Bewitched by Emotion"],
+    "감정 앞에 게으른 것": ["Emotional Indolence", "Emotional Sloth", "Emotional Laziness", "Lazy Before Emotion"],
+    "감정에 굶주린 것": ["Emotional Starvation", "Emotional Hunger", "Starved of Emotion"],
+    "감정에 침수된 것": ["Emotional Flood", "Emotional Submersion", "Submerged in Emotion"],
+    "감정에 복종한 것": ["Emotional Subjugation", "Emotional Submission", "Emotional Obedience", "Subservient to Emotion"],
+    "감정으로 평가된 것": ["Emotional Judgment", "Emotional Evaluation", "Emotional Appraisal", "Judged by Emotion"],
     "억눌린 분노": ["Repressed Wrath", "Suppressed Wrath"],
     "빠져드는 색욕": ["Addicting Lust", "Alluring Lust", "Sinking Lust"],
     "헛도는 나태": ["Idling Sloth", "Spinning Sloth"],
@@ -348,8 +348,86 @@ def main():
                 except Exception as e:
                     print(f"  [WARN] Save failed for {pname}: {e}")
 
+            used_urls = set()
+            for pack in existing_packs:
+                u = match_pack_to_wiki_url(pack["pack_name"], combined_index)
+                if u:
+                    used_urls.add(u)
+            unused_wiki = [title for title, u in combined_index.values() if u not in used_urls]
             if unmatched:
-                print(f"Unmatched packs ({len(unmatched)}): {', '.join(unmatched[:20])}")
+                print(f"Unmatched packs ({len(unmatched)}): {', '.join(unmatched)}")
+            if unused_wiki:
+                print(f"Unused wiki Theme Pack files ({len(unused_wiki)}): {', '.join(unused_wiki[:60])}")
+
+
+            # 2차: 아직 못 찾은 팩은 한국어 GitHub Pages(yeon-sim.github.io)에서 팩 이름 직접 매칭 시도
+            still_missing = [
+                pack for pack in missing_packs
+                if not (PACK_ICONS_DIR / f"{safe_filename(pack['pack_name'])}.png").exists()
+            ]
+            if still_missing:
+                try:
+                    print(f"[yeon-sim.github.io] Checking for {len(still_missing)} remaining Korean packs...")
+                    page = pw_context.new_page()
+                    page.goto("https://yeon-sim.github.io/", wait_until="networkidle", timeout=30000)
+                    time.sleep(2.0)
+                    pack_specs = [{"name": pk["pack_name"], "aliases": pk.get("aliases", [])} for pk in still_missing]
+                    ys_map = page.evaluate(
+                        r"""(specs) => {
+                            function norm(s) {
+                                return (s || '').replace(/[\s·•.,:;'"!?()\[\]\-_]/g, '').toLowerCase();
+                            }
+                            const entries = [];
+                            for (const sp of specs) {
+                                for (const n of [sp.name, ...(sp.aliases || [])]) {
+                                    const nn = norm(n);
+                                    if (nn.length >= 2) entries.push({ nn, name: sp.name });
+                                }
+                            }
+                            entries.sort((a, b) => b.nn.length - a.nn.length);
+                            function matchPack(t) {
+                                const nt = norm(t);
+                                if (!nt) return null;
+                                for (const e of entries) if (nt === e.nn) return e.name;
+                                for (const e of entries) if (nt.includes(e.nn)) return e.name;
+                                return null;
+                            }
+                            const out = {};
+                            for (const img of document.querySelectorAll('img')) {
+                                let u = img.currentSrc || img.src || '';
+                                if (!u || u.startsWith('data:')) continue;
+                                if (!/pack/i.test(u)) continue;
+                                const alt = img.getAttribute('alt') || img.getAttribute('title') || '';
+                                const parent = img.closest('div, li, a, article, button');
+                                const matched = matchPack(alt) || (parent ? matchPack(parent.innerText || '') : null);
+                                if (matched && !out[matched]) out[matched] = u;
+                            }
+                            return out;
+                        }""",
+                        pack_specs,
+                    )
+                    print(f"[yeon-sim.github.io] Matched {len(ys_map)} packs")
+                    for pk in still_missing:
+                        u = ys_map.get(pk["pack_name"])
+                        if not u:
+                            continue
+                        raw = fetch_binary(u, pw_context)
+                        if not raw:
+                            continue
+                        out_path = PACK_ICONS_DIR / f"{safe_filename(pk['pack_name'])}.png"
+                        try:
+                            img = Image.open(io.BytesIO(raw)).convert("RGBA")
+                            if img.width >= 40 and img.height >= 40:
+                                img.thumbnail((240, 360), Image.Resampling.LANCZOS)
+                                img.save(out_path, format="PNG", optimize=True)
+                                added_pack_icons += 1
+                                changed = True
+                                print(f"  [OK yeon-sim] {pk['pack_name']} -> {out_path.name}")
+                        except Exception:
+                            pass
+                    page.close()
+                except Exception as e:
+                    print(f"[yeon-sim.github.io] Skipped ({e})")
 
             browser.close()
 
