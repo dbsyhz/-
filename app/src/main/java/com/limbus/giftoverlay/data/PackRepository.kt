@@ -1,0 +1,561 @@
+package com.limbus.giftoverlay.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import com.google.gson.Gson
+import com.limbus.giftoverlay.model.GiftData
+import com.limbus.giftoverlay.model.PackConfig
+import com.limbus.giftoverlay.model.PackData
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * 외부 사용자 폴더(Android/data/com.limbus.giftoverlay/files/LimbusOverlay/)에서
+ * packs.json과 icons 폴더의 PNG 이미지를 불러옵니다.
+ * 게임 패치 시 앱을 재빌드하지 않고 파일만 수정·추가하면 즉시 반영됩니다.
+ */
+class PackRepository(private val context: Context) {
+
+    companion object {
+        private const val GITHUB_RAW_BASE_MAIN =
+            "https://raw.githubusercontent.com/dbsyhz/Geodeonbar/main/app/src/main/assets/LimbusOverlay"
+        private const val GITHUB_RAW_BASE_MASTER =
+            "https://raw.githubusercontent.com/dbsyhz/Geodeonbar/master/app/src/main/assets/LimbusOverlay"
+        private const val GITHUB_LATEST_RELEASE_API =
+            "https://api.github.com/repos/dbsyhz/Geodeonbar/releases/latest"
+        private const val ALLOWED_APK_PREFIX =
+            "https://github.com/dbsyhz/Geodeonbar/releases/download/"
+    }
+
+    data class SyncResult(
+        val updated: Boolean,
+        val version: Int,
+        val packCount: Int,
+        val downloadedIcons: Int
+    )
+
+    data class ReleaseInfo(
+        val tagName: String,
+        val title: String,
+        val body: String,
+        val htmlUrl: String,
+        val apkDownloadUrl: String? = null
+    )
+
+    private data class GitHubAsset(
+        val name: String? = null,
+        val browser_download_url: String? = null
+    )
+
+    private data class GitHubReleaseResponse(
+        val tag_name: String? = null,
+        val name: String? = null,
+        val body: String? = null,
+        val html_url: String? = null,
+        val assets: List<GitHubAsset>? = null
+    )
+
+    private val gson = Gson()
+    private var config: PackConfig = PackConfig()
+    private val iconCache = mutableMapOf<String, Bitmap?>()
+    private data class IconFeature(val spatial: FloatArray, val hist: FloatArray)
+    private var iconVectorCache: List<Pair<GiftData, IconFeature>>? = null
+
+    val dataDir: File
+        get() = File(context.getExternalFilesDir(null), "LimbusOverlay")
+
+    val iconsDir: File
+        get() = File(dataDir, "icons")
+
+    val jsonFile: File
+        get() = File(dataDir, "packs.json")
+
+    fun ensureDefaultFilesAndLoad(): PackConfig {
+        if (!dataDir.exists()) dataDir.mkdirs()
+        if (!iconsDir.exists()) iconsDir.mkdirs()
+
+        val assetRaw = runCatching {
+            context.assets.open("LimbusOverlay/packs.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrDefault("")
+        val assetVersion = runCatching { gson.fromJson(assetRaw, PackConfig::class.java)?.version ?: 0 }.getOrDefault(0)
+        val localVersion = if (jsonFile.exists()) {
+            runCatching { gson.fromJson(jsonFile.readText(Charsets.UTF_8), PackConfig::class.java)?.version ?: 0 }.getOrDefault(0)
+        } else {
+            -1
+        }
+        if (assetRaw.isNotBlank() && (!jsonFile.exists() || assetVersion > localVersion)) {
+            jsonFile.writeText(assetRaw, Charsets.UTF_8)
+        }
+        return reload()
+    }
+
+    fun reload(): PackConfig {
+        iconCache.clear()
+        iconVectorCache = null
+        val raw = runCatching { jsonFile.readText(Charsets.UTF_8) }.getOrDefault("")
+        config = runCatching { gson.fromJson(raw, PackConfig::class.java) }
+            .getOrNull() ?: PackConfig()
+        return config
+    }
+
+    fun getVersion(): Int = config.version
+
+    fun getAllPacks(): List<PackData> = config.packs
+
+    /**
+     * GitHub 저장소(dbsyhz/Geodeonbar)에서 최신 packs.json 버전을 확인하고,
+     * 새 버전이 있거나 누락된 아이콘이 있으면 백그라운드에서 자동 반영합니다.
+     */
+    fun syncFromGitHub(): SyncResult {
+        val (baseUrl, remoteRaw) = fetchRemotePacksJson()
+            ?: return SyncResult(false, config.version, config.packs.size, 0)
+        val remoteConfig = runCatching { gson.fromJson(remoteRaw, PackConfig::class.java) }.getOrNull()
+            ?: return SyncResult(false, config.version, config.packs.size, 0)
+        if (remoteConfig.packs.isEmpty()) {
+            return SyncResult(false, config.version, config.packs.size, 0)
+        }
+
+        val isNewer = remoteConfig.version > config.version
+        if (isNewer) {
+            if (!dataDir.exists()) dataDir.mkdirs()
+            jsonFile.writeText(remoteRaw, Charsets.UTF_8)
+        }
+
+        // 누락된 기프트 아이콘만 선택적으로 다운로드
+        if (!iconsDir.exists()) iconsDir.mkdirs()
+        var downloadedIcons = 0
+        val bundledIcons = runCatching {
+            context.assets.list("LimbusOverlay/icons")?.toSet().orEmpty()
+        }.getOrDefault(emptySet())
+
+        val seenIcons = mutableSetOf<String>()
+        for (pack in remoteConfig.packs) {
+            for (gift in pack.gifts) {
+                val rel = gift.icon
+                if (rel.isBlank() || !seenIcons.add(rel)) continue
+                val fileName = File(rel).name
+                val localFile = File(dataDir, rel)
+                if (localFile.exists() || bundledIcons.contains(fileName)) continue
+                val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
+                val iconUrl = "$baseUrl/icons/$encodedName"
+                if (downloadBinary(iconUrl, localFile)) {
+                    downloadedIcons++
+                }
+            }
+        }
+
+        if (isNewer || downloadedIcons > 0) {
+            reload()
+            return SyncResult(true, config.version, config.packs.size, downloadedIcons)
+        }
+        return SyncResult(false, config.version, config.packs.size, 0)
+    }
+
+    /**
+     * GitHub Releases 최신 태그를 확인해 현재 설치 버전보다 높으면 업데이트 정보를 반환합니다.
+     */
+    fun checkLatestRelease(currentVersionName: String): ReleaseInfo? {
+        val raw = runCatching {
+            val conn = (URL(GITHUB_LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                instanceFollowRedirects = true
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "Geodeonbar-Android/$currentVersionName")
+            }
+            try {
+                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull() ?: return null
+
+        val parsed = runCatching { gson.fromJson(raw, GitHubReleaseResponse::class.java) }.getOrNull() ?: return null
+        val tag = parsed.tag_name?.trim().orEmpty()
+        val url = parsed.html_url?.trim().orEmpty()
+        if (tag.isBlank() || url.isBlank()) return null
+
+        val apkUrl = parsed.assets
+            ?.firstOrNull { asset ->
+                val n = asset.name.orEmpty().lowercase()
+                val dl = asset.browser_download_url.orEmpty().trim()
+                n.endsWith(".apk") && dl.startsWith(ALLOWED_APK_PREFIX)
+            }
+            ?.browser_download_url
+            ?.trim()
+
+        return if (isNewerVersion(tag, currentVersionName)) {
+            ReleaseInfo(
+                tagName = tag,
+                title = parsed.name?.ifBlank { tag } ?: tag,
+                body = parsed.body?.trim().orEmpty(),
+                htmlUrl = url,
+                apkDownloadUrl = apkUrl
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun isNewerVersion(remoteTag: String, currentVersion: String): Boolean {
+        fun parseParts(v: String): List<Int> =
+            v.trim().removePrefix("v").removePrefix("V")
+                .split(Regex("[^0-9]+"))
+                .filter { it.isNotEmpty() }
+                .mapNotNull { it.toIntOrNull() }
+        val r = parseParts(remoteTag)
+        val c = parseParts(currentVersion)
+        if (r.isEmpty()) return false
+        val maxLen = maxOf(r.size, c.size)
+        for (i in 0 until maxLen) {
+            val rv = r.getOrElse(i) { 0 }
+            val cv = c.getOrElse(i) { 0 }
+            if (rv != cv) return rv > cv
+        }
+        return false
+    }
+
+    private fun fetchRemotePacksJson(): Pair<String, String>? {
+        for (base in listOf(GITHUB_RAW_BASE_MAIN, GITHUB_RAW_BASE_MASTER)) {
+            val raw = runCatching {
+                val conn = (URL("$base/packs.json").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    instanceFollowRedirects = true
+                }
+                try {
+                    if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    } else null
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+            if (!raw.isNullOrBlank()) return base to raw
+        }
+        return null
+    }
+
+    private fun downloadBinary(urlStr: String, outFile: File): Boolean {
+        return runCatching {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 8000
+                instanceFollowRedirects = true
+            }
+            try {
+                if (conn.responseCode != HttpURLConnection.HTTP_OK) return false
+                outFile.parentFile?.mkdirs()
+                conn.inputStream.use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                outFile.length() > 100
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(false)
+    }
+
+    fun downloadApk(urlStr: String, outFile: File, onProgress: (Int) -> Unit): Boolean {
+        if (!urlStr.startsWith(ALLOWED_APK_PREFIX)) return false
+        return runCatching {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 30000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Geodeonbar-Android")
+            }
+            try {
+                if (conn.responseCode != HttpURLConnection.HTTP_OK) return false
+                val total = conn.contentLengthLong
+                outFile.parentFile?.mkdirs()
+                var downloaded = 0L
+                var lastPct = -1
+                conn.inputStream.use { input ->
+                    outFile.outputStream().use { output ->
+                        val buf = ByteArray(16384)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            if (total > 0) {
+                                val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    onProgress(pct)
+                                }
+                            }
+                        }
+                    }
+                }
+                outFile.length() > 100_000
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(false)
+    }
+
+    fun countDownloadedIcons(): Int {
+        val extNames = iconsDir.listFiles { f -> f.isFile && f.name.endsWith(".png", ignoreCase = true) }
+            ?.map { it.name }
+            .orEmpty()
+        val assetNames = runCatching {
+            context.assets.list("LimbusOverlay/icons")
+                ?.filter { it.endsWith(".png", ignoreCase = true) }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        return (extNames + assetNames).toSet().size
+    }
+
+    fun getPackById(packId: String?): PackData? =
+        config.packs.firstOrNull { it.packId == packId }
+
+    fun loadGiftIcon(gift: GiftData): Bitmap? {
+        if (gift.icon.isBlank()) return null
+        if (iconCache.containsKey(gift.icon)) return iconCache[gift.icon]
+
+        val file = File(dataDir, gift.icon)
+        val bmp = if (file.exists()) {
+            BitmapFactory.decodeFile(file.absolutePath)
+        } else {
+            runCatching {
+                context.assets.open("LimbusOverlay/${gift.icon}").use {
+                    BitmapFactory.decodeStream(it)
+                }
+            }.getOrNull()
+        }
+        iconCache[gift.icon] = bmp
+        return bmp
+    }
+
+    /**
+     * OCR 결과 문자열에서 가장 유사한 테마팩을 찾습니다. (띄어쓰기·특수문자·미세 오타 허용)
+     */
+    fun matchPackFromOcr(ocrText: String): PackData? {
+        val cleaned = ocrText.replace(Regex("""\d{1,2}\s*층\s*탐사\s*중?"""), "")
+        val lines = (ocrText.lines() + cleaned.lines())
+            .map { normalize(it) }
+            .filter { it.length >= 2 }
+            .distinct()
+        if (lines.isEmpty()) return null
+
+        var bestExactPack: PackData? = null
+        var bestExactLen = 0
+        var bestFuzzyPack: PackData? = null
+        var bestScore = Int.MAX_VALUE
+
+        for (pack in config.packs) {
+            val candidates = (listOf(pack.packName) + pack.aliases).map { normalize(it) }
+            for (cand in candidates) {
+                if (cand.isEmpty()) continue
+                for (line in lines) {
+                    if (line.contains(cand) || (cand.contains(line) && line.length >= cand.length - 1)) {
+                        if (cand.length > bestExactLen) {
+                            bestExactLen = cand.length
+                            bestExactPack = pack
+                        }
+                    }
+                    val dist = levenshtein(line, cand)
+                    val maxAllowed = if (cand.length <= 4) 1 else 2
+                    if (dist <= maxAllowed && dist < bestScore) {
+                        bestScore = dist
+                        bestFuzzyPack = pack
+                    }
+                }
+            }
+        }
+        return bestExactPack ?: bestFuzzyPack
+    }
+
+    /**
+     * OCR 결과 문자열에서 가장 유사한 에고기프트를 찾습니다.
+     */
+    fun matchGiftFromOcr(ocrText: String): GiftData? {
+        val normFull = normalize(ocrText)
+        val lines = ocrText.lines().map { normalize(it) }.filter { it.length >= 2 }
+        if (normFull.length < 2) return null
+
+        var bestGift: GiftData? = null
+        var bestScore = Int.MAX_VALUE
+
+        for (pack in config.packs) {
+            for (gift in pack.gifts) {
+                val candidates = (listOf(gift.name) + gift.aliases).map { normalize(it) }
+                for (cand in candidates) {
+                    if (cand.isEmpty()) continue
+                    if (normFull.contains(cand)) return gift
+                    for (line in lines) {
+                        val dist = levenshtein(line, cand)
+                        val maxAllowed = if (cand.length <= 4) 1 else 2
+                        if (dist <= maxAllowed && dist < bestScore) {
+                            bestScore = dist
+                            bestGift = gift
+                        }
+                    }
+                }
+            }
+        }
+        return bestGift
+    }
+
+    /**
+     * 보유 E.G.O 기프트 목록 화면처럼 여러 기프트 이름이 한 번에 들어오는 OCR 텍스트에서
+     * 일치하는 모든 기프트 ID를 찾아 반환합니다.
+     */
+    fun matchAllGiftsFromOcr(ocrText: String): Set<String> {
+        val normFull = normalize(ocrText)
+        if (normFull.length < 2) return emptySet()
+        val matched = mutableSetOf<String>()
+        for (pack in config.packs) {
+            for (gift in pack.gifts) {
+                val candidates = (listOf(gift.name) + gift.aliases).map { normalize(it) }
+                if (candidates.any { cand -> cand.length >= 2 && normFull.contains(cand) }) {
+                    matched.add(gift.id)
+                }
+            }
+        }
+        return matched
+    }
+
+    /**
+     * 보유 E.G.O 기프트 화면의 '테마 팩 한정' 슬롯 이미지를 내장 아이콘들과 비교해 가장 일치하는 기프트를 찾습니다.
+     * 투명 배경 보정 + 8x8 공간 유사도 + 64빈 색상 히스토그램 결합으로 크기·위치 오차에 강하게 매칭합니다.
+     */
+    fun matchGiftByIcon(slotBitmap: Bitmap): GiftData? {
+        val slotFeat = extractCenterFeature(slotBitmap, isSlot = true) ?: return null
+        val vectors = getOrBuildIconVectors()
+        if (vectors.isEmpty()) return null
+
+        var bestGift: GiftData? = null
+        var bestScore = 0.62f
+        for ((gift, feat) in vectors) {
+            var spatialDot = 0f
+            for (i in slotFeat.spatial.indices) {
+                spatialDot += slotFeat.spatial[i] * feat.spatial[i]
+            }
+            var histDot = 0f
+            for (i in slotFeat.hist.indices) {
+                histDot += slotFeat.hist[i] * feat.hist[i]
+            }
+            val score = spatialDot * 0.55f + histDot * 0.45f
+            if (score > bestScore) {
+                bestScore = score
+                bestGift = gift
+            }
+        }
+        return bestGift
+    }
+
+    private fun getOrBuildIconVectors(): List<Pair<GiftData, IconFeature>> {
+        iconVectorCache?.let { return it }
+        val built = mutableListOf<Pair<GiftData, IconFeature>>()
+        val seenIds = mutableSetOf<String>()
+        for (pack in config.packs) {
+            for (gift in pack.gifts) {
+                if (!seenIds.add(gift.id)) continue
+                val bmp = loadGiftIcon(gift) ?: continue
+                val feat = extractCenterFeature(bmp, isSlot = false) ?: continue
+                built.add(gift to feat)
+            }
+        }
+        iconVectorCache = built
+        return built
+    }
+
+    private fun extractCenterFeature(src: Bitmap, isSlot: Boolean): IconFeature? {
+        val w = src.width
+        val h = src.height
+        if (w < 8 || h < 8) return null
+
+        val left = (w * if (isSlot) 0.22f else 0.10f).toInt()
+        val top = (h * if (isSlot) 0.22f else 0.10f).toInt()
+        val cw = (w * if (isSlot) 0.58f else 0.80f).toInt().coerceAtLeast(4)
+        val ch = (h * if (isSlot) 0.58f else 0.80f).toInt().coerceAtLeast(4)
+        if (left + cw > w || top + ch > h) return null
+
+        val cropped = Bitmap.createBitmap(src, left, top, cw, ch)
+        val scaled = Bitmap.createScaledBitmap(cropped, 8, 8, true)
+        if (cropped !== src) cropped.recycle()
+
+        val pixels = IntArray(64)
+        scaled.getPixels(pixels, 0, 8, 0, 0, 8, 8)
+        scaled.recycle()
+
+        val spatial = FloatArray(64 * 3)
+        val hist = FloatArray(64)
+        var sum = 0f
+        for (i in 0 until 64) {
+            val px = pixels[i]
+            val a = Color.alpha(px) / 255f
+            // 투명 픽셀은 인게임 슬롯의 어두운 갈색 배경(#241D1A)으로 합성
+            val r = Color.red(px) * a + 36f * (1f - a)
+            val g = Color.green(px) * a + 29f * (1f - a)
+            val b = Color.blue(px) * a + 26f * (1f - a)
+
+            spatial[i * 3] = r
+            spatial[i * 3 + 1] = g
+            spatial[i * 3 + 2] = b
+            sum += r + g + b
+
+            val maxCh = maxOf(r, g, b)
+            if (maxCh > 40f) {
+                val rb = (r.toInt() / 64).coerceIn(0, 3)
+                val gb = (g.toInt() / 64).coerceIn(0, 3)
+                val bb = (b.toInt() / 64).coerceIn(0, 3)
+                hist[rb * 16 + gb * 4 + bb] += 1f
+            }
+        }
+
+        val mean = sum / spatial.size
+        var sqSum = 0f
+        for (i in spatial.indices) {
+            val d = spatial[i] - mean
+            spatial[i] = d
+            sqSum += d * d
+        }
+        val std = sqrt(sqSum / spatial.size)
+        if (isSlot && std < 12f) return null
+
+        val sNorm = sqrt(sqSum)
+        if (sNorm < 1e-3f) return null
+        for (i in spatial.indices) spatial[i] /= sNorm
+
+        var hSq = 0f
+        for (v in hist) hSq += v * v
+        val hNorm = sqrt(hSq)
+        if (hNorm > 1e-3f) {
+            for (i in hist.indices) hist[i] /= hNorm
+        }
+
+        return IconFeature(spatial, hist)
+    }
+
+    private fun normalize(text: String): String =
+        text.replace(Regex("""[\s·•.,:;'"!?()\[\]-]"""), "").lowercase()
+
+    private fun levenshtein(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        val prev = IntArray(b.length + 1) { it }
+        val curr = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            curr[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                curr[j] = min(min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost)
+            }
+            System.arraycopy(curr, 0, prev, 0, prev.size)
+        }
+        return prev[b.length]
+    }
+}

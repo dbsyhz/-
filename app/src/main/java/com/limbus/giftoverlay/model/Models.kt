@@ -1,0 +1,48 @@
+package com.limbus.giftoverlay.model
+
+import com.google.gson.annotations.SerializedName
+
+data class PackConfig(
+    @SerializedName("version") val version: Int = 1,
+    @SerializedName("packs") val packs: List<PackData> = emptyList()
+)
+
+data class PackData(
+    @SerializedName("pack_id") val packId: String,
+    @SerializedName("pack_name") val packName: String,
+    @SerializedName("aliases") val aliases: List<String> = emptyList(),
+    @SerializedName("floors") val floors: List<Int> = emptyList(),
+    @SerializedName("gifts") val gifts: List<GiftData> = emptyList()
+)
+
+data class GiftData(
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("aliases") val aliases: List<String> = emptyList(),
+    @SerializedName("tier") val tier: Int = 2,
+    @SerializedName("icon") val icon: String = ""
+)
+
+data class FloorPlan(
+    @SerializedName("floor") val floor: Int,
+    @SerializedName("pack_id") val packId: String,
+    @SerializedName("gift_ids") val giftIds: List<String> = emptyList()
+)
+
+data class RoutePreset(
+    @SerializedName("slot_index") val slotIndex: Int = 0,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("max_floor") val maxFloor: Int = 15,
+    @SerializedName("floors") val floors: List<FloorPlan> = emptyList()
+)
+
+data class RoutePresetStore(
+    @SerializedName("selected_slot_index") val selectedSlotIndex: Int = 0,
+    @SerializedName("slots") val slots: List<RoutePreset> = emptyList()
+)
+
+data class RunState(
+    val currentFloor: Int? = null,
+    val currentPackId: String? = null,
+    val acquiredGiftIds: Set<String> = emptySet()
+)

@@ -1,0 +1,348 @@
+package com.limbus.giftoverlay.overlay
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.limbus.giftoverlay.data.PackRepository
+import com.limbus.giftoverlay.model.GiftData
+import com.limbus.giftoverlay.model.PackData
+import com.limbus.giftoverlay.model.RoutePreset
+import com.limbus.giftoverlay.util.ScreenLayoutCalculator
+
+class GiftOverlayManager(
+    private val context: Context,
+    private val repository: PackRepository
+) {
+    private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private var rootView: FrameLayout? = null
+    private var gridLayout: GridLayout? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+
+    private var routeOverlayView: LinearLayout? = null
+    private var routeOverlayParams: WindowManager.LayoutParams? = null
+
+    private var currentAlpha: Float = 0.65f
+    private var lastPack: PackData? = null
+    private var lastAcquiredIds: Set<String> = emptySet()
+    private var lastTargetIds: Set<String> = emptySet()
+    private var lastShowEmptyMessage: Boolean = false
+
+    fun isVisible(): Boolean = rootView != null
+
+    fun setAlpha(alpha: Float) {
+        currentAlpha = alpha.coerceIn(0.25f, 0.95f)
+        rootView?.alpha = currentAlpha
+        routeOverlayView?.alpha = currentAlpha.coerceAtLeast(0.75f)
+    }
+
+    fun showOrUpdate(
+        pack: PackData?,
+        acquiredGiftIds: Set<String>,
+        targetGiftIds: Set<String> = emptySet(),
+        showEmptyMessage: Boolean = false
+    ) {
+        hidePackSelectRoute()
+        lastPack = pack
+        lastAcquiredIds = acquiredGiftIds
+        lastTargetIds = targetGiftIds
+        lastShowEmptyMessage = showEmptyMessage
+
+        val gifts = pack?.gifts.orEmpty()
+        val shouldShowEmpty = (pack != null && gifts.isEmpty()) || (pack == null && showEmptyMessage)
+        if (gifts.isEmpty() && !shouldShowEmpty) {
+            hide()
+            return
+        }
+
+        val metrics = ScreenLayoutCalculator.getSafeMetrics(context)
+        val spec = ScreenLayoutCalculator.computeOverlayLayout(metrics)
+
+        if (rootView == null) {
+            createOverlayWindow(spec)
+        } else {
+            updateWindowPosition(spec)
+        }
+
+        if (shouldShowEmpty) {
+            renderEmptyState(spec)
+        } else {
+            renderGifts(gifts, acquiredGiftIds, targetGiftIds, spec)
+        }
+    }
+
+    fun showPackSelectRoute(preset: RoutePreset?, currentFloor: Int?) {
+        hide()
+        if (preset == null || preset.floors.isEmpty()) {
+            hidePackSelectRoute()
+            return
+        }
+
+        val metrics = ScreenLayoutCalculator.getSafeMetrics(context)
+        val h = metrics.heightPx.toFloat()
+        val pad = (h * 0.012f).toInt().coerceAtLeast(8)
+
+        val panel = routeOverlayView ?: LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            alpha = currentAlpha.coerceAtLeast(0.78f)
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#CC161110"))
+                setStroke(2, Color.parseColor("#B88E4A"))
+                cornerRadius = pad * 0.8f
+            }
+        }
+        panel.removeAllViews()
+
+        for (fp in preset.floors.sortedBy { it.floor }) {
+            val packName = repository.getPackById(fp.packId)?.packName ?: continue
+            val isCurrent = currentFloor != null && fp.floor == currentFloor
+            val tv = TextView(context).apply {
+                text = "${fp.floor}F $packName"
+                textSize = 11f
+                setTextColor(if (isCurrent) Color.parseColor("#FFD97D") else Color.parseColor("#EDE0C8"))
+                setPadding(0, 2, 0, 2)
+                maxLines = 1
+            }
+            panel.addView(tv)
+        }
+
+        if (panel.childCount == 0) {
+            hidePackSelectRoute()
+            return
+        }
+
+        val typeFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        // 우측 상단 '테마팩 관측' 버튼 바로 옆에 배치
+        val xFromRight = metrics.safeRight + (h * 0.24f).toInt()
+        val yFromTop = (h * 0.04f).toInt()
+
+        if (routeOverlayView == null) {
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                typeFlag,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.END
+                x = xFromRight
+                y = yFromTop
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            runCatching { windowManager.addView(panel, params) }
+            routeOverlayView = panel
+            routeOverlayParams = params
+        } else {
+            routeOverlayParams?.let { params ->
+                params.x = xFromRight
+                params.y = yFromTop
+                runCatching { windowManager.updateViewLayout(panel, params) }
+            }
+        }
+    }
+
+    fun hidePackSelectRoute() {
+        routeOverlayView?.let { v ->
+            runCatching { windowManager.removeView(v) }
+        }
+        routeOverlayView = null
+        routeOverlayParams = null
+    }
+
+    fun refreshLayoutForOrientationChange() {
+        if (rootView != null && (lastPack != null || lastShowEmptyMessage)) {
+            showOrUpdate(lastPack, lastAcquiredIds, lastTargetIds, lastShowEmptyMessage)
+        }
+    }
+
+    fun hide() {
+        rootView?.let { view ->
+            runCatching { windowManager.removeView(view) }
+        }
+        rootView = null
+        gridLayout = null
+        layoutParams = null
+    }
+
+    fun hideAll() {
+        hide()
+        hidePackSelectRoute()
+    }
+
+    private fun createOverlayWindow(spec: ScreenLayoutCalculator.OverlayLayoutSpec) {
+        val container = FrameLayout(context).apply {
+            alpha = currentAlpha
+            setPadding(spec.paddingPx, spec.paddingPx, spec.paddingPx, spec.paddingPx)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#66121216"))
+                cornerRadius = spec.paddingPx * 1.4f
+            }
+        }
+
+        val grid = GridLayout(context).apply {
+            columnCount = spec.maxColumns
+        }
+        container.addView(grid)
+
+        val typeFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            typeFlag,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = spec.x
+            y = spec.y
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+        windowManager.addView(container, params)
+        rootView = container
+        gridLayout = grid
+        layoutParams = params
+    }
+
+    private fun updateWindowPosition(spec: ScreenLayoutCalculator.OverlayLayoutSpec) {
+        val params = layoutParams ?: return
+        val container = rootView ?: return
+        params.x = spec.x
+        params.y = spec.y
+        gridLayout?.columnCount = spec.maxColumns
+        runCatching { windowManager.updateViewLayout(container, params) }
+    }
+
+    private fun renderEmptyState(spec: ScreenLayoutCalculator.OverlayLayoutSpec) {
+        val grid = gridLayout ?: return
+        grid.removeAllViews()
+        grid.columnCount = 1
+
+        val tv = TextView(context).apply {
+            text = "고유에깊 없음"
+            textSize = 11f
+            setTextColor(Color.parseColor("#E6DDD0"))
+            setPadding(spec.paddingPx, spec.paddingPx / 2, spec.paddingPx, spec.paddingPx / 2)
+        }
+        grid.addView(tv)
+    }
+
+    private fun renderGifts(
+        gifts: List<GiftData>,
+        acquiredGiftIds: Set<String>,
+        targetGiftIds: Set<String>,
+        spec: ScreenLayoutCalculator.OverlayLayoutSpec
+    ) {
+        val grid = gridLayout ?: return
+        grid.removeAllViews()
+        val maxRowsPerCol = 8
+        val cols = if (gifts.size > maxRowsPerCol) 2 else 1
+        grid.columnCount = cols
+        grid.rowCount = minOf(gifts.size, maxRowsPerCol).coerceAtLeast(1)
+
+        gifts.forEachIndexed { idx, gift ->
+            val row = idx % maxRowsPerCol
+            val col = idx / maxRowsPerCol
+            val isAcquired = acquiredGiftIds.contains(gift.id)
+            val isTarget = !isAcquired && targetGiftIds.contains(gift.id)
+
+            val bgColor = when {
+                isAcquired -> Color.parseColor("#AA8B1111")
+                isTarget -> Color.parseColor("#AA133B7C")
+                else -> Color.parseColor("#881E1E26")
+            }
+            val borderColor = when {
+                isAcquired -> Color.parseColor("#FFFF3B30")
+                isTarget -> Color.parseColor("#FF3B82F6")
+                else -> Color.parseColor("#66C9A96E")
+            }
+
+            val cell = FrameLayout(context).apply {
+                val lp = GridLayout.LayoutParams(
+                    GridLayout.spec(row),
+                    GridLayout.spec(col)
+                ).apply {
+                    width = spec.iconSizePx
+                    height = spec.iconSizePx
+                    setMargins(spec.iconGapPx / 2, spec.iconGapPx / 2, spec.iconGapPx / 2, spec.iconGapPx / 2)
+                }
+                layoutParams = lp
+                background = GradientDrawable().apply {
+                    setColor(bgColor)
+                    setStroke(spec.borderWidthPx, borderColor)
+                    cornerRadius = spec.iconSizePx * 0.14f
+                }
+            }
+
+            val bmp = repository.loadGiftIcon(gift)
+            if (bmp != null) {
+                val iv = ImageView(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    ).apply {
+                        val inset = spec.borderWidthPx
+                        setMargins(inset, inset, inset, inset)
+                    }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageBitmap(bmp)
+                    when {
+                        isAcquired -> setColorFilter(Color.parseColor("#88FF1E1E"), PorterDuff.Mode.SRC_ATOP)
+                        isTarget -> setColorFilter(Color.parseColor("#882563EB"), PorterDuff.Mode.SRC_ATOP)
+                        else -> clearColorFilter()
+                    }
+                }
+                cell.addView(iv)
+            } else {
+                val tv = TextView(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    gravity = Gravity.CENTER
+                    text = gift.name.take(3)
+                    textSize = 9f
+                    setTextColor(if (isAcquired || isTarget) Color.WHITE else Color.parseColor("#F0E6D2"))
+                    maxLines = 2
+                }
+                cell.addView(tv)
+            }
+
+            grid.addView(cell)
+        }
+    }
+}

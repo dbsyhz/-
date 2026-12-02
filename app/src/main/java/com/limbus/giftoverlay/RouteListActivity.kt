@@ -1,0 +1,332 @@
+package com.limbus.giftoverlay
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.limbus.giftoverlay.data.PackRepository
+import com.limbus.giftoverlay.data.RoutePresetRepository
+import com.limbus.giftoverlay.databinding.ActivityRouteListBinding
+import com.limbus.giftoverlay.model.RoutePreset
+
+class RouteListActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityRouteListBinding
+    private lateinit var packRepository: PackRepository
+    private lateinit var routeRepository: RoutePresetRepository
+    private var pendingFileSlotIndex: Int = 0
+
+    private val exportFileLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        val preset = routeRepository.getSlot(pendingFileSlotIndex)
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri)?.use { os ->
+                os.write(routeRepository.encodeJson(preset, packRepository).toByteArray(Charsets.UTF_8))
+            }
+            true
+        }.getOrDefault(false)
+        Toast.makeText(this, if (ok) "내보내기 완료" else "내보내기 실패", Toast.LENGTH_SHORT).show()
+    }
+
+    private val importFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        val raw = runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        }.getOrNull()
+        if (raw.isNullOrBlank()) {
+            Toast.makeText(this, "가져오기 실패", Toast.LENGTH_SHORT).show()
+            return@registerForActivityResult
+        }
+        applyImportedData(pendingFileSlotIndex, raw)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityRouteListBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        packRepository = PackRepository(this).also { it.ensureDefaultFilesAndLoad() }
+        routeRepository = RoutePresetRepository(this)
+
+        binding.btnCloseRouteList.setOnClickListener { finish() }
+        renderRows()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        renderRows()
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun renderRows() {
+        val store = routeRepository.loadStore()
+        val container = binding.layoutRouteRows
+        container.removeAllViews()
+
+        for (slot in store.slots) {
+            val isSelected = slot.slotIndex == store.selectedSlotIndex
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(8)
+                }
+                layoutParams = lp
+                setPadding(dp(10), dp(10), dp(8), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(if (isSelected) Color.parseColor("#CC311717") else Color.parseColor("#CC1B1513"))
+                    setStroke(
+                        dp(1),
+                        if (isSelected) Color.parseColor("#E6C07B") else Color.parseColor("#668C6B3B")
+                    )
+                    cornerRadius = dp(4).toFloat()
+                }
+            }
+
+            // 좌측: 활성 슬롯 선택 토글
+            val selectBadge = TextView(this).apply {
+                text = if (isSelected) "●" else "○"
+                textSize = 16f
+                setTextColor(if (isSelected) Color.parseColor("#F4DAA2") else Color.parseColor("#8C7352"))
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(4), dp(8), dp(4))
+                setOnClickListener {
+                    routeRepository.setSelectedSlotIndex(slot.slotIndex)
+                    renderRows()
+                }
+            }
+            row.addView(selectBadge)
+
+            // 중앙: 행 영역 터치 시 이름 + 5/10/15층 선택 팝업
+            val displayName = slot.name.ifBlank { "슬롯 ${slot.slotIndex + 1}" }
+            val middle = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    routeRepository.setSelectedSlotIndex(slot.slotIndex)
+                    showSlotSetupDialog(slot)
+                }
+            }
+            val tvTitle = TextView(this).apply {
+                text = "${slot.slotIndex + 1}. $displayName"
+                textSize = 14f
+                setTextColor(Color.parseColor("#F4E3C2"))
+                maxLines = 1
+            }
+            val tvMeta = TextView(this).apply {
+                text = if (slot.floors.isNotEmpty()) "${slot.floors.size}팩" else "-"
+                textSize = 11f
+                setTextColor(Color.parseColor("#A68E68"))
+            }
+            middle.addView(tvTitle)
+            middle.addView(tvMeta)
+            row.addView(middle)
+
+            // 우측: 가져오기 / 내보내기 버튼
+            val btnImport = makeMiniButton("가져오기") {
+                showImportDialog(slot.slotIndex)
+            }
+            val btnExport = makeMiniButton("내보내기") {
+                showExportDialog(slot)
+            }
+            (btnImport.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(4)
+            row.addView(btnImport)
+            row.addView(btnExport)
+
+            container.addView(row)
+        }
+    }
+
+    private fun makeMiniButton(label: String, onClick: () -> Unit): MaterialButton {
+        return MaterialButton(this).apply {
+            text = label
+            textSize = 11f
+            setTextColor(Color.parseColor("#EED8B4"))
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(34)
+            minimumHeight = dp(34)
+            insetTop = 0
+            insetBottom = 0
+            setPadding(dp(8), 0, dp(8), 0)
+            cornerRadius = dp(4)
+            setBackgroundColor(Color.parseColor("#2A1F1B"))
+            strokeWidth = dp(1)
+            strokeColor = android.content.res.ColorStateList.valueOf(Color.parseColor("#8C6B3B"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34)
+            )
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun showSlotSetupDialog(slot: RoutePreset) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#181311"))
+                setStroke(dp(1), Color.parseColor("#A68246"))
+                cornerRadius = dp(5).toFloat()
+            }
+        }
+
+        val etName = EditText(this).apply {
+            hint = "이름"
+            setHintTextColor(Color.parseColor("#7D6B52"))
+            setText(slot.name.ifBlank { "루트 ${slot.slotIndex + 1}" })
+            setTextColor(Color.parseColor("#F4E3C2"))
+            textSize = 15f
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0E0B0A"))
+                setStroke(dp(1), Color.parseColor("#8C6B3B"))
+                cornerRadius = dp(4).toFloat()
+            }
+        }
+        box.addView(etName)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(14)
+            }
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(box)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val btnCancel = MaterialButton(this).apply {
+            text = "취소"
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#D8C29F"))
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(4)
+            setBackgroundColor(Color.parseColor("#1B1412"))
+            strokeWidth = dp(1)
+            strokeColor = android.content.res.ColorStateList.valueOf(Color.parseColor("#6E5431"))
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener { dialog.dismiss() }
+        }
+
+        val btnConfirm = MaterialButton(this).apply {
+            text = "다음"
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#FFF6E5"))
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(4)
+            setBackgroundColor(Color.parseColor("#8A1C21"))
+            strokeWidth = dp(1)
+            strokeColor = android.content.res.ColorStateList.valueOf(Color.parseColor("#D9AD62"))
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            setOnClickListener {
+                val chosenName = etName.text?.toString()?.trim().orEmpty().ifBlank { "루트 ${slot.slotIndex + 1}" }
+                dialog.dismiss()
+                val intent = Intent(this@RouteListActivity, RouteWizardActivity::class.java).apply {
+                    putExtra(RouteWizardActivity.EXTRA_SLOT_INDEX, slot.slotIndex)
+                    putExtra(RouteWizardActivity.EXTRA_ROUTE_NAME, chosenName)
+                    putExtra(RouteWizardActivity.EXTRA_MAX_FLOOR, 15)
+                }
+                startActivity(intent)
+            }
+        }
+        btnRow.addView(btnCancel)
+        btnRow.addView(btnConfirm)
+        box.addView(btnRow)
+        dialog.show()
+    }
+
+    private fun showExportDialog(slot: RoutePreset) {
+        if (slot.floors.isEmpty()) {
+            Toast.makeText(this, "비어 있는 슬롯입니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("내보내기")
+            .setItems(arrayOf("공유코드 복사", "파일로 저장")) { _, which ->
+                if (which == 0) {
+                    val code = routeRepository.encodeShareCode(slot, packRepository)
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("geodeonbar_route", code))
+                    Toast.makeText(this, "공유코드 복사 완료", Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingFileSlotIndex = slot.slotIndex
+                    val safeName = slot.name.replace(Regex("[^A-Za-z0-9가-힣._-]"), "_").ifBlank { "route_${slot.slotIndex + 1}" }
+                    exportFileLauncher.launch("$safeName.json")
+                }
+            }
+            .show()
+    }
+
+    private fun showImportDialog(slotIndex: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("가져오기")
+            .setItems(arrayOf("공유코드 붙여넣기", "파일 불러오기")) { _, which ->
+                if (which == 0) {
+                    val et = EditText(this).apply {
+                        hint = "GDB1:..."
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("공유코드 입력")
+                        .setView(et)
+                        .setPositiveButton("적용") { _, _ ->
+                            applyImportedData(slotIndex, et.text?.toString().orEmpty())
+                        }
+                        .setNegativeButton("취소", null)
+                        .show()
+                } else {
+                    pendingFileSlotIndex = slotIndex
+                    importFileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            }
+            .show()
+    }
+
+    private fun applyImportedData(slotIndex: Int, raw: String) {
+        val res = routeRepository.decodeShareCode(raw, packRepository)
+        val decoded = res.preset
+        if (decoded == null) {
+            val msg = res.error?.userMessage ?: "올바르지 않은 코드입니다."
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val finalName = decoded.name.ifBlank { "루트 ${slotIndex + 1}" }
+        routeRepository.saveSlot(slotIndex, decoded.copy(slotIndex = slotIndex, name = finalName))
+        routeRepository.setSelectedSlotIndex(slotIndex)
+        renderRows()
+        Toast.makeText(this, "가져오기 완료", Toast.LENGTH_SHORT).show()
+    }
+}
