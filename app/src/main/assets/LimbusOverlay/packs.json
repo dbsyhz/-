@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "source": "https://limbustrack.com/ko/theme-packs",
   "packs": [
     {
@@ -451,7 +451,8 @@
           ],
           "icon": "icons/떨어진 한 방울.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/끝나지 않는 행렬.png"
     },
     {
       "pack_id": "pack_09a9d1a2",
@@ -538,7 +539,8 @@
           "aliases": [],
           "icon": "icons/전격부.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/사대 가문과 욕망.png"
     },
     {
       "pack_id": "pack_0311728d",
@@ -610,7 +612,8 @@
           ],
           "icon": "icons/붉게 얽힌 거미집.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/현혹, 방황, 불신.png"
     },
     {
       "pack_id": "pack_54334e2c",
@@ -711,7 +714,8 @@
           ],
           "icon": "icons/붉게 얽힌 거미집.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/검과 작품.png"
     },
     {
       "pack_id": "pack_fa183c00",
@@ -3060,7 +3064,8 @@
           ],
           "icon": "icons/도시를 사랑하는 당신을 위한.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/영겁의 굴레.png"
     },
     {
       "pack_id": "pack_43b00b44",
@@ -3223,7 +3228,8 @@
           ],
           "icon": "icons/박수 짝짝!.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/핏물진 비린내.png"
     },
     {
       "pack_id": "pack_8969a6fa",
@@ -3247,7 +3253,8 @@
           ],
           "icon": "icons/중지의 규율.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/즉결처형의 시간.png"
     },
     {
       "pack_id": "pack_a1f870e9",
@@ -3294,7 +3301,8 @@
           ],
           "icon": "icons/카포를 위하여.png"
         }
-      ]
+      ],
+      "pack_image": "pack_icons/삽시호.png"
     },
     {
       "pack_id": "pack_d3d93462",
@@ -3372,7 +3380,8 @@
         4,
         5
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/흘리는 것들.png"
     },
     {
       "pack_id": "pack_d2be5c0b",
@@ -3488,7 +3497,8 @@
         2,
         3
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/감정에 홀리는 것.png"
     },
     {
       "pack_id": "pack_c68f7b5d",
@@ -3509,7 +3519,8 @@
         2,
         3
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/감정에 굶주린 것.png"
     },
     {
       "pack_id": "pack_5540c23e",
@@ -3530,7 +3541,8 @@
         2,
         3
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/감정에 복종한 것.png"
     },
     {
       "pack_id": "pack_8d4ae80b",
@@ -3576,7 +3588,8 @@
         4,
         5
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/헛도는 나태.png"
     },
     {
       "pack_id": "pack_d995b4bd",
@@ -3587,7 +3600,8 @@
         4,
         5
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/먹어치운 탐식.png"
     },
     {
       "pack_id": "pack_0919d86d",
@@ -3598,7 +3612,8 @@
         4,
         5
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/전락하는 우울.png"
     },
     {
       "pack_id": "pack_e59fc2cf",
@@ -3609,7 +3624,8 @@
         4,
         5
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/초라한 질투.png"
     },
     {
       "pack_id": "pack_80d5df88",
@@ -3618,7 +3634,8 @@
       "floors": [
         3
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/타오르는 일렁임.png"
     },
     {
       "pack_id": "pack_e697efe5",
@@ -3656,7 +3673,8 @@
       "floors": [
         3
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/잠겨드는 아림.png"
     },
     {
       "pack_id": "pack_c6e0b9d2",
@@ -3665,7 +3683,8 @@
       "floors": [
         3
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/내쉬어진 한숨.png"
     },
     {
       "pack_id": "pack_12b4a26c",
@@ -3722,7 +3741,8 @@
         9,
         10
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/파죽지세.png"
     },
     {
       "pack_id": "pack_20bf573a",
@@ -3737,7 +3757,8 @@
         9,
         10
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/순환호흡.png"
     },
     {
       "pack_id": "pack_3a6a74e5",
@@ -3780,7 +3801,8 @@
         14,
         15
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/개화하는 녹림.png"
     },
     {
       "pack_id": "pack_111ac4ba",
@@ -3807,7 +3829,8 @@
         14,
         15
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/끝도 없이 막힌 길.png"
     },
     {
       "pack_id": "pack_e72dffbb",
