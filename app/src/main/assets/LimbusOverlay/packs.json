@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "source": "https://limbustrack.com/ko/theme-packs",
   "packs": [
     {
@@ -3644,7 +3644,8 @@
       "floors": [
         3
       ],
-      "gifts": []
+      "gifts": [],
+      "pack_image": "pack_icons/새어나온 적혈.png"
     },
     {
       "pack_id": "pack_4dca0f14",
