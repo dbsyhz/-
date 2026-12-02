@@ -13,6 +13,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 import kotlin.math.sqrt
 
@@ -65,10 +66,10 @@ class PackRepository(private val context: Context) {
 
     private val gson = Gson()
     private var config: PackConfig = PackConfig()
-    private val iconCache = mutableMapOf<String, Bitmap?>()
-    private val packImageCache = mutableMapOf<String, Bitmap?>()
-    private val failedPackRemote = mutableSetOf<String>()
-    private val failedGiftRemote = mutableSetOf<String>()
+    private val iconCache = ConcurrentHashMap<String, Bitmap>()
+    private val packImageCache = ConcurrentHashMap<String, Bitmap>()
+    private val failedPackRemote: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val failedGiftRemote: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private data class IconFeature(val spatial: FloatArray, val hist: FloatArray)
     private var iconVectorCache: List<Pair<GiftData, IconFeature>>? = null
 
@@ -83,6 +84,18 @@ class PackRepository(private val context: Context) {
 
     val jsonFile: File
         get() = File(dataDir, "packs.json")
+
+    /**
+     * 원격 packs.json의 상대 경로가 LimbusOverlay 폴더 바깥(../ 등)으로 벗어나지 않도록 검증합니다.
+     */
+    private fun safeDataFile(relPath: String): File? {
+        if (relPath.isBlank() || relPath.contains("..")) return null
+        return runCatching {
+            val baseCanon = dataDir.canonicalPath
+            val target = File(dataDir, relPath).canonicalFile
+            if (target.path.startsWith(baseCanon + File.separator)) target else null
+        }.getOrNull()
+    }
 
     fun ensureDefaultFilesAndLoad(): PackConfig {
         if (!dataDir.exists()) dataDir.mkdirs()
@@ -153,7 +166,7 @@ class PackRepository(private val context: Context) {
                 val rel = gift.icon.orEmpty()
                 if (rel.isBlank() || !seenIcons.add(rel)) continue
                 val fileName = File(rel).name
-                val localFile = File(dataDir, rel)
+                val localFile = safeDataFile(rel) ?: continue
                 if (localFile.exists() || bundledIcons.contains(fileName)) continue
                 val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
                 val iconUrl = "$baseUrl/icons/$encodedName"
@@ -173,7 +186,7 @@ class PackRepository(private val context: Context) {
             if (consecutivePackMiss >= 3) break
             val rel = pack.packImage.orEmpty().ifBlank { "pack_icons/${safeFileName(pack.packName)}.png" }
             val fileName = File(rel).name
-            val localFile = File(dataDir, rel)
+            val localFile = safeDataFile(rel) ?: continue
             if (localFile.exists() || bundledPackIcons.contains(fileName)) continue
             val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
             val packUrl = "$baseUrl/pack_icons/$encodedName"
@@ -289,10 +302,22 @@ class PackRepository(private val context: Context) {
             try {
                 if (conn.responseCode != HttpURLConnection.HTTP_OK) return false
                 outFile.parentFile?.mkdirs()
-                conn.inputStream.use { input ->
-                    outFile.outputStream().use { output -> input.copyTo(output) }
+                val tmp = File.createTempFile("dl_", ".tmp", outFile.parentFile)
+                try {
+                    conn.inputStream.use { input ->
+                        tmp.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (tmp.length() > 100) {
+                        if (outFile.exists()) outFile.delete()
+                        tmp.renameTo(outFile)
+                    } else {
+                        tmp.delete()
+                        false
+                    }
+                } catch (e: Exception) {
+                    tmp.delete()
+                    false
                 }
-                outFile.length() > 100
             } finally {
                 conn.disconnect()
             }
@@ -310,6 +335,11 @@ class PackRepository(private val context: Context) {
             }
             try {
                 if (conn.responseCode != HttpURLConnection.HTTP_OK) return false
+                val finalUrl = conn.url
+                val host = finalUrl.host.lowercase()
+                if (finalUrl.protocol != "https" || (!host.endsWith("github.com") && !host.endsWith("githubusercontent.com"))) {
+                    return false
+                }
                 val total = conn.contentLengthLong
                 outFile.parentFile?.mkdirs()
                 var downloaded = 0L
@@ -355,20 +385,21 @@ class PackRepository(private val context: Context) {
         config.packs.firstOrNull { it.packId == packId }
 
     fun loadGiftIcon(gift: GiftData): Bitmap? {
-        if (gift.icon.isBlank()) return null
-        if (iconCache.containsKey(gift.icon)) return iconCache[gift.icon]
+        val rel = gift.icon.orEmpty()
+        if (rel.isBlank()) return null
+        iconCache[rel]?.let { return it }
 
-        val file = File(dataDir, gift.icon)
-        val bmp = if (file.exists()) {
+        val file = safeDataFile(rel)
+        val bmp = if (file != null && file.exists()) {
             BitmapFactory.decodeFile(file.absolutePath)
         } else {
             runCatching {
-                context.assets.open("LimbusOverlay/${gift.icon}").use {
+                context.assets.open("LimbusOverlay/$rel").use {
                     BitmapFactory.decodeStream(it)
                 }
             }.getOrNull()
         }
-        iconCache[gift.icon] = bmp
+        if (bmp != null) iconCache[rel] = bmp
         return bmp
     }
 
@@ -376,7 +407,7 @@ class PackRepository(private val context: Context) {
         name.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
 
     fun loadPackImage(pack: PackData): Bitmap? {
-        if (packImageCache.containsKey(pack.packId)) return packImageCache[pack.packId]
+        packImageCache[pack.packId]?.let { return it }
 
         val baseName = safeFileName(pack.packName)
         val candidates = buildList {
@@ -389,15 +420,15 @@ class PackRepository(private val context: Context) {
 
         var bmp: Bitmap? = null
         for (rel in candidates) {
-            val file = File(dataDir, rel)
-            if (file.exists()) {
+            val file = safeDataFile(rel)
+            if (file != null && file.exists()) {
                 bmp = decodeSampledFile(file, 320, 440)
                 if (bmp != null) break
             }
             bmp = decodeSampledAsset("LimbusOverlay/$rel", 320, 440)
             if (bmp != null) break
         }
-        packImageCache[pack.packId] = bmp
+        if (bmp != null) packImageCache[pack.packId] = bmp
         return bmp
     }
 
@@ -410,11 +441,11 @@ class PackRepository(private val context: Context) {
         if (failedGiftRemote.contains(rel)) return null
 
         val fileName = File(rel).name
-        val localFile = File(dataDir, rel)
+        val localFile = safeDataFile(rel) ?: return null
         val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
         for (base in listOf(GITHUB_RAW_BASE_MAIN, GITHUB_RAW_BASE_MASTER)) {
             if (downloadBinary("$base/icons/$encodedName", localFile)) {
-                iconCache.remove(gift.icon)
+                iconCache.remove(rel)
                 return loadGiftIcon(gift)
             }
         }
