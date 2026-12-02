@@ -352,72 +352,27 @@ class RouteWizardActivity : AppCompatActivity() {
         }
         root.addView(topBar)
 
-        val giftBitmaps = pack.gifts.mapNotNull { packRepository.loadGiftIcon(it) }.take(4)
-        if (giftBitmaps.isNotEmpty()) {
-            val grid = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                ).apply {
-                    val p = dp(8)
-                    setMargins(p, p, p, p)
-                }
+        // 팩 커버 이미지가 아직 없을 때 보여줄 미니멀 층 배지 (에고기프트 아이콘 미표시)
+        val badge = TextView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+            val minF = pack.floors.minOrNull() ?: currentFloor
+            val maxF = pack.floors.maxOrNull() ?: currentFloor
+            text = if (minF == maxF) "${minF}F" else "${minF}-${maxF}F"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#88D4AF6A"))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#44120D0B"))
+                setStroke(dp(1), Color.parseColor("#44C89B54"))
+                cornerRadius = dp(4).toFloat()
             }
-            val iconSize = if (giftBitmaps.size == 1) dp(48) else dp(34)
-            val cols = if (giftBitmaps.size == 1) 1 else 2
-            var i = 0
-            while (i < giftBitmaps.size) {
-                val r = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        if (i > 0) topMargin = dp(4)
-                    }
-                }
-                for (c in 0 until cols) {
-                    val idx = i + c
-                    if (idx >= giftBitmaps.size) break
-                    val iv = ImageView(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
-                            if (c > 0) marginStart = dp(4)
-                        }
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        setImageBitmap(giftBitmaps[idx])
-                    }
-                    r.addView(iv)
-                }
-                grid.addView(r)
-                i += cols
-            }
-            root.addView(grid)
-        } else {
-            // 전용 기프트 아이콘이 없는 일반 팩용 미니멀 층 배지
-            val badge = TextView(this).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER
-                )
-                val minF = pack.floors.minOrNull() ?: currentFloor
-                val maxF = pack.floors.maxOrNull() ?: currentFloor
-                text = if (minF == maxF) "${minF}F" else "${minF}-${maxF}F"
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#88D4AF6A"))
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#44120D0B"))
-                    setStroke(dp(1), Color.parseColor("#44C89B54"))
-                    cornerRadius = dp(4).toFloat()
-                }
-            }
-            root.addView(badge)
         }
+        root.addView(badge)
 
         return root
     }
