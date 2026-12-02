@@ -7,8 +7,11 @@ android {
     namespace = "com.limbus.giftoverlay"
     compileSdk = 35
 
+    val githubRepo = System.getenv("GITHUB_REPOSITORY")?.takeIf { it.contains("/") } ?: "dbsyhz/-"
+
     defaultConfig {
         applicationId = "com.limbus.giftoverlay"
+        buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
         minSdk = 29
         targetSdk = 35
         versionCode = 3
@@ -59,6 +62,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

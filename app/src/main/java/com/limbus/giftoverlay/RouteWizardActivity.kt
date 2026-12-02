@@ -34,7 +34,7 @@ class RouteWizardActivity : AppCompatActivity() {
         const val EXTRA_SLOT_INDEX = "slot_index"
         const val EXTRA_ROUTE_NAME = "route_name"
         const val EXTRA_MAX_FLOOR = "max_floor"
-        private const val GRID_COLUMNS = 3
+        private const val GRID_COLUMNS = 4
         private const val PACK_CARD_ASPECT_RATIO = 1.32f // 세로 직사각형(가로:세로 = 1 : 1.32)
     }
 
@@ -189,7 +189,7 @@ class RouteWizardActivity : AppCompatActivity() {
         currentPackCards.clear()
 
         val floorPacks = packRepository.getAllPacks().filter { it.floors.contains(currentFloor) }
-        val gap = dp(8)
+        val gap = dp(6)
 
         var idx = 0
         while (idx < floorPacks.size) {
@@ -292,12 +292,12 @@ class RouteWizardActivity : AppCompatActivity() {
         // 2) 이미지 아래 살짝 작은 팩 이름 영역
         val labelView = TextView(this).apply {
             text = pack.packName
-            textSize = 11f
+            textSize = 10f
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
-            minHeight = dp(34)
-            setPadding(dp(4), dp(4), dp(4), dp(5))
+            minHeight = dp(30)
+            setPadding(dp(3), dp(3), dp(3), dp(4))
             setLineSpacing(0f, 1.05f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,

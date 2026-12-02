@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import com.google.gson.Gson
+import com.limbus.giftoverlay.BuildConfig
 import com.limbus.giftoverlay.model.GiftData
 import com.limbus.giftoverlay.model.PackConfig
 import com.limbus.giftoverlay.model.PackData
@@ -23,14 +24,15 @@ import kotlin.math.sqrt
 class PackRepository(private val context: Context) {
 
     companion object {
-        private const val GITHUB_RAW_BASE_MAIN =
-            "https://raw.githubusercontent.com/dbsyhz/Geodeonbar/main/app/src/main/assets/LimbusOverlay"
-        private const val GITHUB_RAW_BASE_MASTER =
-            "https://raw.githubusercontent.com/dbsyhz/Geodeonbar/master/app/src/main/assets/LimbusOverlay"
-        private const val GITHUB_LATEST_RELEASE_API =
-            "https://api.github.com/repos/dbsyhz/Geodeonbar/releases/latest"
-        private const val ALLOWED_APK_PREFIX =
-            "https://github.com/dbsyhz/Geodeonbar/releases/download/"
+        private val REPO: String = BuildConfig.GITHUB_REPO.ifBlank { "dbsyhz/-" }
+        private val GITHUB_RAW_BASE_MAIN =
+            "https://raw.githubusercontent.com/$REPO/main/app/src/main/assets/LimbusOverlay"
+        private val GITHUB_RAW_BASE_MASTER =
+            "https://raw.githubusercontent.com/$REPO/master/app/src/main/assets/LimbusOverlay"
+        private val GITHUB_LATEST_RELEASE_API =
+            "https://api.github.com/repos/$REPO/releases/latest"
+        private val ALLOWED_APK_PREFIX =
+            "https://github.com/$REPO/releases/download/"
     }
 
     data class SyncResult(
@@ -119,7 +121,7 @@ class PackRepository(private val context: Context) {
     fun getAllPacks(): List<PackData> = config.packs
 
     /**
-     * GitHub 저장소(dbsyhz/Geodeonbar)에서 최신 packs.json 버전을 확인하고,
+     * GitHub 저장소(dbsyhz/-)에서 최신 packs.json 버전을 확인하고,
      * 새 버전이 있거나 누락된 아이콘이 있으면 백그라운드에서 자동 반영합니다.
      */
     fun syncFromGitHub(): SyncResult {
@@ -400,7 +402,7 @@ class PackRepository(private val context: Context) {
     }
 
     /**
-     * 로컬 캐시에 없으면 GitHub 저장소(dbsyhz/Geodeonbar)에서 즉시 받아 로컬에 캐싱한 뒤 반환합니다. (IO 스레드 전용)
+     * 로컬 캐시에 없으면 GitHub 저장소(dbsyhz/-)에서 즉시 받아 로컬에 캐싱한 뒤 반환합니다. (IO 스레드 전용)
      */
     fun loadGiftIconRemoteOrCache(gift: GiftData): Bitmap? {
         loadGiftIcon(gift)?.let { return it }
@@ -439,7 +441,8 @@ class PackRepository(private val context: Context) {
         for (fileName in candidateNames) {
             val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
             val localFile = File(packIconsDir, fileName)
-            if (downloadBinary("$GITHUB_RAW_BASE_MAIN/pack_icons/$encodedName", localFile)) {
+            val bases = listOf(GITHUB_RAW_BASE_MAIN, GITHUB_RAW_BASE_MASTER)
+            if (bases.any { base -> downloadBinary("$base/pack_icons/$encodedName", localFile) }) {
                 packImageCache.remove(pack.packId)
                 return loadPackImage(pack)
             }
