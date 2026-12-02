@@ -127,7 +127,7 @@ KO_TO_EN_PACKS = {
     "전락하는 우울": ["Degraded Gloom", "Falling Gloom"],
     "초라한 질투": ["Insignificant Envy", "Shabby Envy"],
     "타오르는 일렁임": ["Burning Haze", "Burning Shimmer"],
-    "새어나온 적혈": ["Oozing Crimson", "Leaking Crimson", "Leaking Blood", "Spilling Crimson", "Trickling", "Crimson", "Bloodshed"],
+    "새어나온 적혈": ["Trickled Sanguine Blood", "Oozing Crimson", "Leaking Crimson"],
     "어지러운 파동": ["Dizzying Tremor", "Dizzying Waves"],
     "부서뜨리는 외력": ["Shattering Force", "External Force"],
     "잠겨드는 아림": ["Sinking Pang", "Submerging Ache"],
