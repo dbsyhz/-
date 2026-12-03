@@ -60,7 +60,7 @@ class OverlayCaptureService : Service() {
 
         private const val CHANNEL_ID = "limbus_overlay_channel"
         private const val NOTIF_ID = 1001
-        private const val CAPTURE_INTERVAL_MS = 1200L
+        private const val CAPTURE_INTERVAL_MS = 400L
 
         fun showStandbyNotification(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)
@@ -115,6 +115,8 @@ class OverlayCaptureService : Service() {
 
     private var runState = RunState()
     private var nonMapFrameCount = 0
+    private var lastFrameSignature = 0L
+    private var unchangedFrameCount = 0
 
     private var keepStandbyNotification = true
 
@@ -180,6 +182,8 @@ class OverlayCaptureService : Service() {
 
             ACTION_RESET_RUN -> {
                 runState = RunState()
+                lastFrameSignature = 0L
+                unchangedFrameCount = 0
                 overlayManager.hideAll()
                 updateNotification("새 판 초기화 완료 · 1층 진입 대기 중")
             }
@@ -269,7 +273,7 @@ class OverlayCaptureService : Service() {
         val projection = mediaProjection ?: return
         val metrics = ScreenLayoutCalculator.getSafeMetrics(this)
         // 고해상도(S26 Ultra QHD+)에서도 메모리·배터리 절약을 위해 가로 최대 1280px 기준으로 다운스케일 캡처
-        val scale = if (metrics.widthPx > 1920) 1920f / metrics.widthPx else 1f
+        val scale = if (metrics.widthPx > 1280) 1280f / metrics.widthPx else 1f
         val capW = (metrics.widthPx * scale).toInt().coerceAtLeast(320)
         val capH = (metrics.heightPx * scale).toInt().coerceAtLeast(180)
         val dpi = resources.displayMetrics.densityDpi
@@ -356,7 +360,17 @@ class OverlayCaptureService : Service() {
             val scaledSafeLeft = if (sameOrientation) (metrics.safeLeft * scaleX).toInt() else 0
             val scaledSafeRight = if (sameOrientation) (metrics.safeRight * scaleX).toInt() else 0
 
-            val result = analyzer.analyzeFrame(bitmap, scaledSafeLeft, scaledSafeRight)
+            // 초고속 픽셀 시그니처 비교: 화면 변화가 없으면 OCR 생략 (배터리 절감 + 빠른 폴링)
+            val sig = computeFrameSignature(bitmap)
+            if (sig == lastFrameSignature && unchangedFrameCount < 5) {
+                unchangedFrameCount++
+                return
+            }
+            lastFrameSignature = sig
+            unchangedFrameCount = 0
+
+            val alreadyInDungeon = runState.currentFloor != null || runState.currentPackId != null
+            val result = analyzer.analyzeFrame(bitmap, scaledSafeLeft, scaledSafeRight, skipObsCheck = alreadyInDungeon)
             var stateChanged = false
 
             if (result.newlyAcquiredGiftIds.isNotEmpty()) {
@@ -436,6 +450,23 @@ class OverlayCaptureService : Service() {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private fun computeFrameSignature(bmp: Bitmap): Long {
+        val w = bmp.width
+        val h = bmp.height
+        if (w < 8 || h < 8) return 0L
+        var hash = 1125899906842597L
+        for (ry in 1..4) {
+            val y = (h * ry) / 5
+            for (rx in 1..6) {
+                val x = (w * rx) / 7
+                // 미세한 1~2bit 노이즈를 무시하도록 상위 5비트만 양자화
+                val px = bmp.getPixel(x, y) and 0x00F8F8F8
+                hash = hash * 31L + px.toLong()
+            }
+        }
+        return hash
     }
 
     private fun stopProjectionResources() {

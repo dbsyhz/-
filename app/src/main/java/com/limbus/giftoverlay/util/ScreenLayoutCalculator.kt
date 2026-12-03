@@ -244,7 +244,7 @@ object ScreenLayoutCalculator {
             giftListBody = giftListBody,
             themeGiftSlots = themeGiftSlots,
             ownedTabBox = ownedTabBox,
-            packSelectHeader = clampRect(0f, 0f, w, h * 0.18f)
+            packSelectHeader = clampRect(cx - refW * 0.24f, h * 0.01f, cx + refW * 0.24f, h * 0.145f)
         )
     }
 }
