@@ -48,6 +48,7 @@ class OverlayCaptureService : Service() {
         const val ACTION_RESET_RUN = "com.limbus.giftoverlay.ACTION_RESET_RUN"
         const val ACTION_RELOAD_DATA = "com.limbus.giftoverlay.ACTION_RELOAD_DATA"
         const val ACTION_SET_ALPHA = "com.limbus.giftoverlay.ACTION_SET_ALPHA"
+        const val ACTION_SET_SIZE = "com.limbus.giftoverlay.action.SET_SIZE"
         const val ACTION_PREVIEW = "com.limbus.giftoverlay.ACTION_PREVIEW"
         const val ACTION_DISMISS_NOTIF = "com.limbus.giftoverlay.ACTION_DISMISS_NOTIF"
         const val EXTRA_AUTO_START = "auto_start"
