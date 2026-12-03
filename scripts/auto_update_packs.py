@@ -299,10 +299,12 @@ def main():
     data = json.loads(PACKS_JSON_PATH.read_text(encoding="utf-8"))
     existing_packs = data.get("packs", [])
 
+    force_refresh = {"오픈런", "가르고 베는 이들", "꿰고 뚫는 이들", "화왕지절", "우.미.다 게.판"}
     existing_pack_icons = {f.name for f in PACK_ICONS_DIR.glob("*.png")}
     missing_packs = [
         p for p in existing_packs
         if f"{safe_filename(p['pack_name'])}.png" not in existing_pack_icons
+        or p["pack_name"] in force_refresh
     ]
     print(f"Packs total: {len(existing_packs)} | Missing pack_icons: {len(missing_packs)}")
 

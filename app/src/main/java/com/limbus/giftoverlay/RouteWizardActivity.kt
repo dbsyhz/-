@@ -239,7 +239,11 @@ class RouteWizardActivity : AppCompatActivity() {
         binding.tvWizardName.text = routeName
         setupButtons()
         LimbusButtonEffects.applyToAllButtons(binding.root)
-        loadStep(1)
+        binding.layoutPackList.post {
+            if (!isFinishing && !isDestroyed) {
+                loadStep(1)
+            }
+        }
     }
 
     override fun onDestroy() {
