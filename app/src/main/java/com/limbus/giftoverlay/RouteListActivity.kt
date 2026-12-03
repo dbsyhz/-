@@ -180,10 +180,15 @@ class RouteListActivity : AppCompatActivity() {
             }
             rowContainers[slot.slotIndex] = row
 
-            // 좌측: 44dp 원형 선택 버튼 (선택 시 단테 시계 머리 + 회전/탄성 애니메이션)
+            // 행 전체(버튼 외 영역) 터치 시 해당 루트 선택 + 단테 시계 애니메이션
+            row.setOnClickListener {
+                selectSlotWithAnimation(slot.slotIndex)
+            }
+
+            // 좌측: 24dp 원형 선택 아이콘 (선택 시 단테 시계 머리 + 회전/탄성 애니메이션)
             val selectIcon = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(circleSize, circleSize).apply {
-                    marginEnd = dp(10)
+                    marginEnd = dp(9)
                 }
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageResource(if (isSelected) R.drawable.ic_dante_clock else R.drawable.bg_slot_circle_idle)
@@ -194,21 +199,23 @@ class RouteListActivity : AppCompatActivity() {
             selectorViews[slot.slotIndex] = selectIcon
             row.addView(selectIcon)
 
-            // 중앙: 행 영역 터치 시 이름 + 5/10/15층 선택 팝업
+            // 중앙: 루트 이름 & 팩 개수 (터치 시 해당 루트 선택)
             val displayName = slot.name.ifBlank { "슬롯 ${slot.slotIndex + 1}" }
             val middle = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(6)
+                }
                 setOnClickListener {
-                    routeRepository.setSelectedSlotIndex(slot.slotIndex)
-                    showSlotSetupDialog(slot)
+                    selectSlotWithAnimation(slot.slotIndex)
                 }
             }
             val tvTitle = TextView(this).apply {
                 text = "${slot.slotIndex + 1}. $displayName"
-                textSize = 14f
+                textSize = 13.5f
                 setTextColor(Color.parseColor("#F4E3C2"))
                 maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }
             val tvMeta = TextView(this).apply {
                 text = if (slot.floors.isNotEmpty()) "${slot.floors.size}팩" else "-"
@@ -219,14 +226,35 @@ class RouteListActivity : AppCompatActivity() {
             middle.addView(tvMeta)
             row.addView(middle)
 
-            // 우측: 가져오기 / 내보내기 버튼
-            val btnImport = makeMiniButton("가져오기") {
+            // 우측: 수정(크림슨) / 가져오기(슬레이트 블루) / 내보내기(앤티크 브론즈) 3종 컬러 구분 버튼
+            val btnEdit = makeMiniButton(
+                label = "수정",
+                bgHex = "#6E1A20",
+                strokeHex = "#D9A052",
+                textHex = "#FFF3DC"
+            ) {
+                selectSlotWithAnimation(slot.slotIndex)
+                showSlotSetupDialog(slot)
+            }
+            val btnImport = makeMiniButton(
+                label = "가져오기",
+                bgHex = "#1B3147",
+                strokeHex = "#5C95C4",
+                textHex = "#DCF0FF"
+            ) {
                 showImportDialog(slot.slotIndex)
             }
-            val btnExport = makeMiniButton("내보내기") {
+            val btnExport = makeMiniButton(
+                label = "내보내기",
+                bgHex = "#2F2614",
+                strokeHex = "#C29B44",
+                textHex = "#F7E2A8"
+            ) {
                 showExportDialog(slot)
             }
+            (btnEdit.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(4)
             (btnImport.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(4)
+            row.addView(btnEdit)
             row.addView(btnImport)
             row.addView(btnExport)
 
@@ -234,25 +262,31 @@ class RouteListActivity : AppCompatActivity() {
         }
     }
 
-    private fun makeMiniButton(label: String, onClick: () -> Unit): MaterialButton {
+    private fun makeMiniButton(
+        label: String,
+        bgHex: String,
+        strokeHex: String,
+        textHex: String,
+        onClick: () -> Unit
+    ): MaterialButton {
         return MaterialButton(this).apply {
             text = label
-            textSize = 11f
-            setTextColor(Color.parseColor("#EED8B4"))
+            textSize = 10.5f
+            setTextColor(Color.parseColor(textHex))
             minWidth = 0
             minimumWidth = 0
-            minHeight = dp(34)
-            minimumHeight = dp(34)
+            minHeight = dp(32)
+            minimumHeight = dp(32)
             insetTop = 0
             insetBottom = 0
-            setPadding(dp(8), 0, dp(8), 0)
+            setPadding(dp(7), 0, dp(7), 0)
             cornerRadius = dp(4)
-            setBackgroundColor(Color.parseColor("#2A1F1B"))
+            setBackgroundColor(Color.parseColor(bgHex))
             strokeWidth = dp(1)
-            strokeColor = android.content.res.ColorStateList.valueOf(Color.parseColor("#8C6B3B"))
+            strokeColor = android.content.res.ColorStateList.valueOf(Color.parseColor(strokeHex))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34)
+                dp(32)
             )
             setOnClickListener { onClick() }
             LimbusButtonEffects.attachFlameEffect(this)
