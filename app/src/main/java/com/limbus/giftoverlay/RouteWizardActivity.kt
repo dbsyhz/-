@@ -635,6 +635,68 @@ class RouteWizardActivity : AppCompatActivity() {
         return card
     }
 
+    /**
+     * 현재 프리셋의 다른 선택된 팩들에서 이미 체크해 둔 에고기프트 ID 전체를 모읍니다.
+     */
+    private fun collectAllSelectedGiftIds(excludePackId: String? = null): Set<String> {
+        val result = mutableSetOf<String>()
+        for (fl in 1..4) {
+            if (currentStep == fl) {
+                val pid = selectedEarlyPackId
+                if (!pid.isNullOrBlank() && pid != excludePackId) {
+                    result.addAll(selectedEarlyGiftIds)
+                }
+            } else {
+                val fp = earlyPlans[fl]
+                if (fp != null && fp.packId != excludePackId) {
+                    result.addAll(fp.giftIds)
+                }
+            }
+        }
+        for ((pid, gifts) in midSelections) {
+            if (pid != excludePackId) result.addAll(gifts)
+        }
+        for ((pid, gifts) in extremeSelections) {
+            if (pid != excludePackId) result.addAll(gifts)
+        }
+        return result
+    }
+
+    /**
+     * 동일한 에고기프트를 공유하는 다른 선택된 팩(예: 원본/복각)이 있으면 선택/해제 상태를 함께 동기화합니다.
+     */
+    private fun syncSharedGiftAcrossSelectedPacks(giftId: String, isSelected: Boolean, sourcePackId: String?) {
+        fun packHasGift(packId: String?): Boolean {
+            if (packId.isNullOrBlank() || packId == sourcePackId) return false
+            return packRepository.getPackById(packId)?.gifts?.any { it.id == giftId } == true
+        }
+
+        for (fl in 1..4) {
+            if (currentStep == fl) {
+                if (packHasGift(selectedEarlyPackId)) {
+                    if (isSelected) selectedEarlyGiftIds.add(giftId) else selectedEarlyGiftIds.remove(giftId)
+                }
+            } else {
+                val fp = earlyPlans[fl]
+                if (fp != null && packHasGift(fp.packId)) {
+                    val updated = fp.giftIds.toMutableSet()
+                    if (isSelected) updated.add(giftId) else updated.remove(giftId)
+                    earlyPlans[fl] = fp.copy(giftIds = updated.toList())
+                }
+            }
+        }
+        for ((pid, gifts) in midSelections) {
+            if (packHasGift(pid)) {
+                if (isSelected) gifts.add(giftId) else gifts.remove(giftId)
+            }
+        }
+        for ((pid, gifts) in extremeSelections) {
+            if (packHasGift(pid)) {
+                if (isSelected) gifts.add(giftId) else gifts.remove(giftId)
+            }
+        }
+    }
+
     private fun onPackCardClicked(pack: PackData) {
         when (currentStep) {
             in 1..4 -> {
@@ -644,6 +706,9 @@ class RouteWizardActivity : AppCompatActivity() {
                 } else {
                     selectedEarlyPackId = pack.packId
                     selectedEarlyGiftIds.clear()
+                    val packGiftIds = pack.gifts.map { it.id }.toSet()
+                    val inherited = collectAllSelectedGiftIds(excludePackId = pack.packId).intersect(packGiftIds)
+                    selectedEarlyGiftIds.addAll(inherited)
                 }
             }
             STEP_MID_POOL -> {
@@ -685,7 +750,9 @@ class RouteWizardActivity : AppCompatActivity() {
                 Toast.makeText(this, "$label 팩은 최대 ${maxCount}개까지 선택할 수 있습니다.", Toast.LENGTH_SHORT).show()
                 return
             }
-            poolMap[pack.packId] = linkedSetOf()
+            val packGiftIds = pack.gifts.map { it.id }.toSet()
+            val inherited = collectAllSelectedGiftIds(excludePackId = pack.packId).intersect(packGiftIds)
+            poolMap[pack.packId] = inherited.toMutableSet()
             setFocused(pack.packId)
         } else if (getFocused() != pack.packId && pack.gifts.isNotEmpty()) {
             setFocused(pack.packId)
@@ -844,11 +911,14 @@ class RouteWizardActivity : AppCompatActivity() {
                     cornerRadius = dp(6).toFloat()
                 }
                 setOnClickListener {
-                    if (activeGiftSet.contains(gift.id)) {
+                    val nowSelected = if (activeGiftSet.contains(gift.id)) {
                         activeGiftSet.remove(gift.id)
+                        false
                     } else {
                         activeGiftSet.add(gift.id)
+                        true
                     }
+                    syncSharedGiftAcrossSelectedPacks(gift.id, nowSelected, activePackId)
                     refreshPackSelectionVisuals()
                     renderGiftIcons()
                 }
