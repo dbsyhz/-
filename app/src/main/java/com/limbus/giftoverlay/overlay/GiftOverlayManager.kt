@@ -33,7 +33,10 @@ class GiftOverlayManager(
     private var routeOverlayParams: WindowManager.LayoutParams? = null
 
     private var currentAlpha: Float = 1.0f
+    private var currentSizeProgress: Int = 30
     private var lastPack: PackData? = null
+    private var lastRoutePreset: RoutePreset? = null
+    private var lastRouteFloor: Int? = null
     private var lastAcquiredIds: Set<String> = emptySet()
     private var lastTargetIds: Set<String> = emptySet()
     private var lastShowEmptyMessage: Boolean = false
@@ -45,6 +48,18 @@ class GiftOverlayManager(
         rootView?.alpha = currentAlpha
         routeOverlayView?.alpha = currentAlpha
     }
+
+    fun setSizeProgress(progress: Int) {
+        currentSizeProgress = progress.coerceIn(0, 100)
+        if (rootView != null && (lastPack != null || lastShowEmptyMessage)) {
+            showOrUpdate(lastPack, lastAcquiredIds, lastTargetIds, lastShowEmptyMessage)
+        }
+        if (routeOverlayView != null && lastRoutePreset != null) {
+            showPackSelectRoute(lastRoutePreset, lastRouteFloor)
+        }
+    }
+
+    private fun currentSizeScale(): Float = ScreenLayoutCalculator.sizeProgressToScale(currentSizeProgress)
 
     fun showOrUpdate(
         pack: PackData?,
@@ -66,7 +81,7 @@ class GiftOverlayManager(
         }
 
         val metrics = ScreenLayoutCalculator.getSafeMetrics(context)
-        val spec = ScreenLayoutCalculator.computeOverlayLayout(metrics)
+        val spec = ScreenLayoutCalculator.computeOverlayLayout(metrics, currentSizeScale())
 
         if (rootView == null) {
             createOverlayWindow(spec)
@@ -88,6 +103,8 @@ class GiftOverlayManager(
             return
         }
         val currentPlan = preset?.floors?.firstOrNull { it.floor == currentFloor }
+        lastRoutePreset = preset
+        lastRouteFloor = currentFloor
         val packName = repository.getPackById(currentPlan?.packId)?.packName
         if (packName.isNullOrBlank()) {
             hidePackSelectRoute()
@@ -96,7 +113,8 @@ class GiftOverlayManager(
 
         val metrics = ScreenLayoutCalculator.getSafeMetrics(context)
         val h = metrics.heightPx.toFloat()
-        val pad = (h * 0.014f).toInt().coerceAtLeast(9)
+        val scale = currentSizeScale()
+        val pad = (h * 0.014f * scale).toInt().coerceAtLeast(6)
 
         val panel = routeOverlayView ?: LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -112,7 +130,7 @@ class GiftOverlayManager(
 
         val tv = TextView(context).apply {
             text = packName
-            textSize = 12.2f
+            textSize = (12.2f * scale).coerceIn(8.5f, 24f)
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FFD97D"))
             setPadding(2, 2, 2, 2)
@@ -258,7 +276,7 @@ class GiftOverlayManager(
 
         val tv = TextView(context).apply {
             text = "고유에깊 없음"
-            textSize = 11f
+            textSize = (11f * currentSizeScale()).coerceIn(8f, 20f)
             setTextColor(Color.parseColor("#E6DDD0"))
             setPadding(spec.paddingPx, spec.paddingPx / 2, spec.paddingPx, spec.paddingPx / 2)
         }

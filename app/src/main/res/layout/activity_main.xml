@@ -166,6 +166,28 @@
                     android:thumbTint="#F4DAA2" />
 
                 <TextView
+                    android:id="@+id/tvSizeLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center"
+                    android:text="오버레이 크기 30"
+                    android:textColor="#E8D4AE"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <SeekBar
+                    android:id="@+id/seekOverlaySize"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:max="100"
+                    android:progress="30"
+                    android:progressBackgroundTint="#4A3A29"
+                    android:progressTint="#D4A559"
+                    android:thumbTint="#F4DAA2" />
+
+                <TextView
                     android:id="@+id/tvStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

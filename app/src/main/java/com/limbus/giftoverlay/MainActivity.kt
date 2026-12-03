@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var repository: PackRepository
     private lateinit var routeRepository: RoutePresetRepository
     private var currentAlpha: Float = 1.0f
+    private var currentSizeProgress: Int = 30
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -59,6 +60,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra(OverlayCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(OverlayCaptureService.EXTRA_RESULT_DATA, result.data)
                 putExtra(OverlayCaptureService.EXTRA_ALPHA, currentAlpha)
+                putExtra(OverlayCaptureService.EXTRA_SIZE_PROGRESS, currentSizeProgress)
             }
             ContextCompat.startForegroundService(this, intent)
             binding.tvStatus.text = "실행 중"
@@ -74,6 +76,10 @@ class MainActivity : AppCompatActivity() {
 
         repository = PackRepository(this).also { it.ensureDefaultFilesAndLoad() }
         routeRepository = RoutePresetRepository(this)
+        val prefs = getSharedPreferences("geodeonbar_prefs", Context.MODE_PRIVATE)
+        currentSizeProgress = prefs.getInt("overlay_size_progress", 30).coerceIn(0, 100)
+        binding.seekOverlaySize.progress = currentSizeProgress
+        binding.tvSizeLabel.text = "오버레이 크기 $currentSizeProgress"
         setupListeners()
         LimbusButtonEffects.applyToAllButtons(binding.root)
         updateRouteButtonLabel()
@@ -160,6 +166,28 @@ class MainActivity : AppCompatActivity() {
                             Intent(this@MainActivity, OverlayCaptureService::class.java)
                                 .setAction(OverlayCaptureService.ACTION_SET_ALPHA)
                                 .putExtra(OverlayCaptureService.EXTRA_ALPHA, currentAlpha)
+                        )
+                    }
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+
+        binding.seekOverlaySize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                currentSizeProgress = progress.coerceIn(0, 100)
+                binding.tvSizeLabel.text = "오버레이 크기 $currentSizeProgress"
+                if (fromUser) {
+                    getSharedPreferences("geodeonbar_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt("overlay_size_progress", currentSizeProgress)
+                        .apply()
+                    runCatching {
+                        startService(
+                            Intent(this@MainActivity, OverlayCaptureService::class.java)
+                                .setAction(OverlayCaptureService.ACTION_SET_SIZE)
+                                .putExtra(OverlayCaptureService.EXTRA_SIZE_PROGRESS, currentSizeProgress)
                         )
                     }
                 }

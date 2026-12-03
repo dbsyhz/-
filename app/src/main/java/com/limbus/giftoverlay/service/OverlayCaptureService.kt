@@ -55,6 +55,7 @@ class OverlayCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_ALPHA = "alpha"
+        const val EXTRA_SIZE_PROGRESS = "size_progress"
 
         private const val CHANNEL_ID = "limbus_overlay_channel"
         private const val NOTIF_ID = 1001
@@ -152,8 +153,12 @@ class OverlayCaptureService : Service() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(EXTRA_RESULT_DATA)
                 }
+                val prefs = getSharedPreferences("geodeonbar_prefs", Context.MODE_PRIVATE)
+                val savedSize = prefs.getInt("overlay_size_progress", 30)
                 val alpha = intent.getFloatExtra(EXTRA_ALPHA, 1.0f)
+                val sizeProgress = intent.getIntExtra(EXTRA_SIZE_PROGRESS, savedSize)
                 overlayManager.setAlpha(alpha)
+                overlayManager.setSizeProgress(sizeProgress)
                 overlayManager.hideAll()
                 if (resultCode == Activity.RESULT_OK && data != null) {
                     startProjection(resultCode, data)
@@ -165,6 +170,11 @@ class OverlayCaptureService : Service() {
             ACTION_SET_ALPHA -> {
                 val alpha = intent.getFloatExtra(EXTRA_ALPHA, 1.0f)
                 overlayManager.setAlpha(alpha)
+            }
+
+            ACTION_SET_SIZE -> {
+                val sizeProgress = intent.getIntExtra(EXTRA_SIZE_PROGRESS, 30)
+                overlayManager.setSizeProgress(sizeProgress)
             }
 
             ACTION_RESET_RUN -> {
